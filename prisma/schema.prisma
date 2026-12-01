@@ -361,6 +361,36 @@ model SecurityEvent {
   @@index([kind, at])
 }
 
+/// ช่องโหว่ที่ตัวตรวจอัตโนมัติเจอ (src/lib/vulnScan.ts) — หนึ่งแถว = แพ็กเกจหนึ่งตัว × ประกาศหนึ่งฉบับ
+/// ไม่ลบแถวเมื่อแก้แล้ว ใส่ resolvedAt แทน จะได้ย้อนดูได้ว่าเคยเจออะไรและแก้เมื่อไหร่
+model VulnFinding {
+  id         String    @id @default(cuid())
+  /// "<source>:<แพ็กเกจ>:<รหัสประกาศ>" — ไม่ผูกเลขรุ่น อัปแล้วยังโดนอยู่ = แถวเดิม การรับทราบไม่หลุด
+  key        String    @unique
+  /// npm · node
+  source     String
+  pkg        String
+  version    String
+  advisoryId String
+  aliases    String[]
+  /// critical · high · moderate · low · unknown
+  severity   String
+  summary    String
+  fixedIn    String?
+  url        String?
+  /// แพ็กเกจที่ลากตัวนี้เข้ามา (ว่าง = ติดตั้งเองใน package.json)
+  via        String[]
+  direct     Boolean   @default(false)
+  firstSeen  DateTime  @default(now())
+  lastSeen   DateTime  @default(now())
+  resolvedAt DateTime?
+  ackBy      String?
+  ackAt      DateTime?
+  ackNote    String?
+
+  @@index([resolvedAt, severity])
+}
+
 model Setting {
   key       String   @id
   value     Json

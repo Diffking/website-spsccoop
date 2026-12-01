@@ -267,7 +267,17 @@ function menuEntries(user: Actor): PaletteEntry[] {
   ]);
 }
 
-function Nav({ user, onNavigate, onSearch }: { user: Actor; onNavigate?: () => void; onSearch: () => void }) {
+function Nav({
+  user,
+  onNavigate,
+  onSearch,
+  badges,
+}: {
+  user: Actor;
+  onNavigate?: () => void;
+  onSearch: () => void;
+  badges?: Partial<Record<string, number>>;
+}) {
   const pathname = usePathname();
   const items = visibleItems(user);
 
@@ -319,6 +329,14 @@ function Nav({ user, onNavigate, onSearch }: { user: Actor; onNavigate?: () => v
               )}
               <item.icon className="relative h-5 w-5 shrink-0" />
               <span className="relative min-w-0 truncate text-sm font-medium">{item.label}</span>
+              {badges?.[item.key] ? (
+                <span
+                  className="relative ml-auto shrink-0 rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+                  title="รายการที่ต้องดู"
+                >
+                  {badges[item.key]}
+                </span>
+              ) : null}
             </Link>
 
             {/* ส่วนย่อย — คลี่ออกเมื่อกำลังอยู่ในหมวดนี้ */}
@@ -367,6 +385,7 @@ export default function Sidebar({
   userCode,
   siteUrl,
   pages,
+  badges,
 }: {
   role: "ADMIN" | "EDITOR";
   areas: string[];
@@ -376,6 +395,8 @@ export default function Sidebar({
   siteUrl: string;
   /** หน้าเนื้อหาที่คนนี้ดูแล (กรองสิทธิ์แล้วใน layout) — ให้ช่องค้นหาด่วนพาไปหน้าแก้ไขได้ตรง ๆ */
   pages: PaletteEntry[];
+  /** ตัวเลขแดงข้างเมนู (คีย์ = item.key) เช่น ช่องโหว่ที่ยังไม่มีใครรับทราบ */
+  badges?: Partial<Record<string, number>>;
 }) {
   const user: Actor = { role, areas };
   const [open, setOpen] = useState(false);
@@ -456,7 +477,7 @@ export default function Sidebar({
       {/* ตอนสั่งพิมพ์ (เช่น โปสเตอร์ QR แบบประเมิน) ไม่เอาเมนูติดไปบนกระดาษ */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-brand-800 md:flex print:hidden">
         {brand}
-        <Nav user={user} onSearch={() => setSearching(true)} />
+        <Nav user={user} badges={badges} onSearch={() => setSearching(true)} />
         {footer}
       </aside>
 
@@ -488,7 +509,7 @@ export default function Sidebar({
                   <X className="h-5 w-5" />
                 </button>
               </div>
-              <Nav user={user} onNavigate={() => setOpen(false)} onSearch={() => { setOpen(false); setSearching(true); }} />
+              <Nav user={user} badges={badges} onNavigate={() => setOpen(false)} onSearch={() => { setOpen(false); setSearching(true); }} />
               {footer}
             </motion.aside>
           </>

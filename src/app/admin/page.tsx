@@ -13,6 +13,7 @@ import {
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { syncStatus } from "@/lib/memberSync";
 import Dashboard, { BackupPanel } from "@/components/admin/Dashboard";
+import { vulnAlert } from "@/lib/vulnScan";
 import HomeTasks, { type PendingTask, type Shortcut } from "@/components/admin/HomeTasks";
 import MirrorPanel from "@/components/admin/MirrorPanel";
 import { mirrorStatus } from "@/lib/mirror";
@@ -91,6 +92,11 @@ export default async function AdminPage() {
     if (sync.configured && sync.count > 0 && sync.stale) {
       tasks.push({ label: "ทะเบียนสมาชิกไม่ได้อัปเดตเกิน 3 วัน", href: "/admin/surveys/", tone: "warn" });
     }
+  }
+  if (user.role === "ADMIN") {
+    const vuln = await vulnAlert();
+    if (vuln.open) tasks.push({ label: `ช่องโหว่ในแพ็กเกจรอตรวจ ${vuln.open} รายการ${vuln.urgent ? ` (ระดับสูง ${vuln.urgent})` : ""}`, href: "/admin/security/", tone: "warn" });
+    else if (vuln.stale) tasks.push({ label: "ตัวตรวจช่องโหว่ไม่ได้ตรวจสำเร็จมาเกิน 3 วัน", href: "/admin/security/", tone: "warn" });
   }
   if (full && (!backup.latestAt || backup.stale)) {
     tasks.push({ label: "ไฟล์สำรองข้อมูลเก่ากว่า 2 วัน — ดูสถานะระบบด้านล่าง", href: "#system", tone: "warn" });

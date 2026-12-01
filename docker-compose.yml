@@ -215,6 +215,8 @@ services:
             # ⚠️ แก้ entrypoint นี้แล้วต้อง `docker compose up -d holiday-sync` (restart ไม่พอ)
             sync_one "กิจกรรม" /api/calendar/sync/ '*"added":0,"changed":0,"removed":0*'
             sync_one "วันหยุด" /api/holidays/sync/ '*"added":0,"renamed":0*'
+            # ตรวจช่องโหว่ — ยิง OSV/npm/nodejs.org เท่านั้น ไม่แตะโฮสต์ spsccoop.com (src/lib/vulnScan.ts)
+            sync_one "ช่องโหว่" /api/security/scan/ '*"new":0,*'
           fi
           sleep 21600
         done

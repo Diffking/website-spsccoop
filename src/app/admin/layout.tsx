@@ -3,6 +3,8 @@ import { currentView } from "@/lib/auth";
 import Sidebar from "@/components/admin/Sidebar";
 import ViewAsBar from "@/components/admin/ViewAsBar";
 import LineNudge from "@/components/admin/LineNudge";
+import VulnBanner from "@/components/admin/VulnBanner";
+import { vulnAlert } from "@/lib/vulnScan";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { lineReady } from "@/lib/line";
 import { db } from "@/lib/db";
@@ -43,6 +45,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         .catch(() => null)
     )?.lineUserId;
 
+  // ช่องโหว่ — เฉพาะ ADMIN ตัวจริง ไม่ขึ้นตอนสวมมุมมองคนอื่น · อ่านฐานอย่างเดียว (src/lib/vulnScan.ts)
+  const vuln = !viewing && real.role === "ADMIN" ? await vulnAlert() : null;
+
   // หน้าเนื้อหาสำหรับช่องค้นหาด่วน (Ctrl+K) — เฉพาะหน้าที่คนนี้ดูแล · หน้าออกแบบอัตโนมัติแก้จากเมนูของมันเอง ไม่ใส่
   const pages = canAnyPage(user)
     ? filterPages(
@@ -69,12 +74,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         userCode={user.username}
         siteUrl={publicSiteUrl()}
         pages={pages}
+        badges={vuln?.open ? { security: vuln.open } : undefined}
       />
       <div className="md:pl-64 print:pl-0">
         <div className="print:hidden">
           {viewing && <ViewAsBar name={user.name} code={user.username} realName={real.name} />}
           {/* อยู่นอก .view-only ข้างล่าง — ไม่งั้นปุ่มผูกจะถูกปิดไปด้วยตอนเปิดมุมมองผู้ใช้ */}
           {askLine && <LineNudge />}
+          {vuln && <VulnBanner urgent={vuln.urgent} stale={vuln.stale} />}
         </div>
         {/*
          * มุมมองผู้ใช้ = ดูอย่างเดียว — คลาสนี้ปิดปุ่มและช่องกรอกทั้งหน้าไว้ (ดู globals.css)
