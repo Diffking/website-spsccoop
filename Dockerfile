@@ -26,6 +26,10 @@ COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 
+# ตัวตรวจช่องโหว่ (src/lib/vulnScan.ts) อ่านรุ่นของแพ็กเกจที่รันจริงจากไฟล์นี้
+# standalone ไม่ได้ลาก lockfile มาด้วย — ไม่มีไฟล์นี้ = ตรวจไม่สำเร็จ (ไม่ใช่ "ไม่มีช่องโหว่")
+COPY --from=build /app/package-lock.json ./package-lock.json
+
 # ไม่ต้องมี prisma CLI ใน image นี้ — การ migrate ทำที่ service "migrate" แยกต่างหาก
 # (CLI ต้องการ dependency อีกหลายตัวที่ standalone ไม่ได้ลากมาด้วย)
 COPY --from=build /app/node_modules/@prisma ./node_modules/@prisma

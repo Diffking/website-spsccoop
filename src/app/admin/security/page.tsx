@@ -10,6 +10,7 @@ import {
   Gauge,
   ScrollText,
   ShieldAlert,
+  Bug,
   Users,
 } from "lucide-react";
 import { currentUser } from "@/lib/auth";
@@ -26,6 +27,9 @@ import {
   securityScore,
 } from "@/lib/securityReport";
 import SecurityChecklist from "@/components/admin/SecurityChecklist";
+import VulnPanel, { type VulnRow } from "@/components/admin/VulnPanel";
+import { db } from "@/lib/db";
+import { SEVERITY_ORDER, fixAdvice, pinnedDeps, scanStale, scanState } from "@/lib/vulnScan";
 import { DailyLoginChart, ScoreGauge, ScoreMeters } from "@/components/admin/SecurityCharts";
 
 /**
@@ -89,6 +93,7 @@ export default async function SecurityPage() {
     checklistState(),
     dailyLogins(30),
   ]);
+  const vuln = await vulnData();
 
   const c = events.counts;
   const tiles: { label: string; kind: SecurityKind; warn?: boolean }[] = [
@@ -124,6 +129,14 @@ export default async function SecurityPage() {
         <div className="mt-5 border-t border-gray-100 pt-5">
           <ScoreMeters parts={score.parts} />
         </div>
+      </Card>
+
+      <Card
+        icon={Bug}
+        title="ช่องโหว่ของแพ็กเกจที่รันอยู่"
+        hint="ตรวจอัตโนมัติทุก 6 ชม. กับ OSV.dev · npm · nodejs.org (ไม่แตะโฮสต์ spsccoop.com) · ระดับสูง/วิกฤตที่ยังไม่รับทราบขึ้นแถบแดงทุกหน้าหลังบ้าน · ไม่นำมาคิดคะแนนด้านบน"
+      >
+        <VulnPanel open={vuln.open} resolved={vuln.resolved} scan={vuln.scan} />
       </Card>
 
       <Card
@@ -247,7 +260,7 @@ export default async function SecurityPage() {
       </Card>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Card icon={Cpu} title="เวอร์ชันที่รันจริง" hint="อ่านจากระบบที่กำลังทำงานอยู่ · แพตช์ล่าสุด 27 ต.ค. 2569 (npm audit 0)">
+        <Card icon={Cpu} title="เวอร์ชันที่รันจริง" hint="อ่านจากระบบที่กำลังทำงานอยู่ · ช่องโหว่ดูที่การ์ดด้านบน">
           <ul className="grid grid-cols-1 divide-y divide-gray-50">
             {versions.map((v) => (
               <li key={v.name} className="flex min-w-0 items-center justify-between gap-3 py-2">
@@ -308,4 +321,52 @@ export default async function SecurityPage() {
       </Card>
     </main>
   );
+}
+
+/** ช่องโหว่ที่ยังเปิดอยู่ (เรียงตามระดับ) + ที่แก้แล้ว 10 รายการล่าสุด + สถานะรอบตรวจ */
+async function vulnData() {
+  const [rows, done, state, pinned] = await Promise.all([
+    db.vulnFinding.findMany({ where: { resolvedAt: null } }).catch(() => []),
+    db.vulnFinding.findMany({ where: { resolvedAt: { not: null } }, orderBy: { resolvedAt: "desc" }, take: 10 }).catch(() => []),
+    scanState(),
+    pinnedDeps(),
+  ]);
+  const toRow = (r: (typeof rows)[number]): VulnRow => ({
+    id: r.id,
+    source: r.source,
+    pkg: r.pkg,
+    version: r.version,
+    advisoryId: r.advisoryId,
+    aliases: r.aliases,
+    severity: r.severity,
+    summary: r.summary,
+    fixedIn: r.fixedIn,
+    url: r.url,
+    via: r.via,
+    direct: r.direct,
+    firstSeen: r.firstSeen.toISOString(),
+    resolvedAt: r.resolvedAt?.toISOString() ?? null,
+    ackBy: r.ackBy,
+    ackAt: r.ackAt?.toISOString() ?? null,
+    ackNote: r.ackNote,
+    advice: fixAdvice(r, pinned.has(r.pkg)),
+  });
+  const rank = (s: string) => {
+    const i = SEVERITY_ORDER.indexOf(s as (typeof SEVERITY_ORDER)[number]);
+    return i < 0 ? SEVERITY_ORDER.length : i;
+  };
+  return {
+    open: rows.sort((a, b) => rank(a.severity) - rank(b.severity) || a.pkg.localeCompare(b.pkg)).map(toRow),
+    resolved: done.map(toRow),
+    scan: {
+      at: state?.at ?? null,
+      ok: state?.ok ?? false,
+      error: state?.error ?? null,
+      lastOkAt: state?.lastOkAt ?? null,
+      stale: scanStale(state),
+      packages: state?.packages ?? null,
+      node: state?.node ?? null,
+      updates: state?.updates ?? [],
+    },
+  };
 }
