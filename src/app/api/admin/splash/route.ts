@@ -3,6 +3,7 @@ import { requireWrite } from "@/lib/apiAuth";
 import { saveSetting } from "@/lib/settings";
 import {
   autoEnterSeconds as clampAutoEnter,
+  splashSlide,
   type SplashContent,
   type SplashOccasion,
   type SplashRepeat,
@@ -80,6 +81,9 @@ export async function PUT(request: Request) {
     repeat,
     // เลขเกินเพดานหรืออ่านไม่ออกถูกดัดให้อยู่ในช่วงที่ใช้ได้ ไม่ปฏิเสธทั้งคำขอ
     autoEnterSeconds: clampAutoEnter(body),
+    // สไลด์ (เปิดไว้หลายวันสำคัญ) — ค่าหลุดขอบถอยไปค่าตั้งต้น 3 วิ / 2 รอบ ไม่ปฏิเสธทั้งคำขอ
+    slideSeconds: splashSlide(body).ms / 1000,
+    slideRounds: splashSlide(body).rounds,
     occasions,
   } satisfies SplashContent);
 
