@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import EnterSiteButton from "@/components/site/EnterSiteButton";
 import SplashCountdown from "@/components/site/SplashCountdown";
 import { useEnterSite } from "@/components/site/useEnterSite";
 import {
   autoEnterSeconds,
-  getActiveOccasion,
+  getActiveOccasions,
+  splashSlide,
   type SplashContent,
   type SplashOccasion,
 } from "@/content/splash";
+import { SLIDE_TIMING, STACKED } from "@/lib/slideMotion";
 import { isLightSplashBg, splashBgClass } from "@/lib/splashTheme";
+import { useAutoRotate } from "@/lib/useAutoRotate";
 import { useIsClient } from "@/lib/useIsClient";
 
 /**
@@ -34,6 +37,13 @@ import { useIsClient } from "@/lib/useIsClient";
  * ⚠️ ห้ามยืดให้ยาวกว่านี้ — ปุ่มมาช้ากว่า ~2 วิเมื่อไหร่คนจะเริ่มนึกว่าเว็บค้าง
  * ⚠️ เครื่องที่ตั้ง "ลดการเคลื่อนไหว" ได้แค่จางเข้าเฉย ๆ ทั้งชุด (หน้านี้เคารพค่านั้น
  *    ต่างจากสไลด์หน้าแรกที่ตั้งใจไม่เคารพ — ดู AGENTS.md)
+ *
+ * เปิดวันสำคัญไว้หลายรายการ = สลับเป็นสไลด์ (เจ้าของเว็บกำหนด 14 ธ.ค. 2569)
+ *   ภาพละ 3 วิ · วน 2 รอบ แล้วค้างภาพสุดท้าย (ตั้งได้ในหลังบ้าน · `splashSlide()`)
+ *   ท่าเปลี่ยน: ภาพใหม่จางเข้าซ้อนภาพเก่า พร้อมคลายเบลอเล็กน้อย — ไม่เลื่อนซ้ายขวา
+ *   นาฬิกาเริ่มตอนภาพแรกพร้อม · กดจุดเลือกภาพเอง = หยุดสลับเอง (คนดูคุมเองแล้ว)
+ *   ⚠️ ผ่าน `useAutoRotate` ตามกฎของโปรเจกต์ ห้ามเขียน setInterval เอง
+ *   ⚠️ ห้าม `mode="wait"` — ภาพเก่ากับใหม่ต้องซ้อนกันใน `STACKED` ไม่งั้นวูบดำหนึ่งจังหวะ
  */
 
 /** ภาพโหลดไม่เสร็จภายในเท่านี้ก็เปิดหน้าไปก่อน — ภาพเสียหรือเน็ตแย่ต้องไม่ทำให้จอค้างเปล่า */
@@ -62,9 +72,9 @@ const DUST = [
   { left: "91%", bottom: "32%", size: 3, dur: 20, delay: -2 },
 ] as const;
 
-/** occasion เป็น null = วันนี้ไม่มีวันสำคัญที่ต้องแสดง */
-function resolveOccasion(content: SplashContent): {
-  occasion: SplashOccasion | null;
+/** occasions ว่าง = วันนี้ไม่มีวันสำคัญที่ต้องแสดง · ดูตัวอย่างจากหลังบ้าน = รายการเดียวที่ขอดู */
+function resolveOccasions(content: SplashContent): {
+  occasions: SplashOccasion[];
   preview: boolean;
 } {
   let previewId: string | null = null;
@@ -73,9 +83,10 @@ function resolveOccasion(content: SplashContent): {
   } catch {}
 
   if (previewId) {
-    return { occasion: content.occasions.find((o) => o.id === previewId) ?? null, preview: true };
+    const one = content.occasions.find((o) => o.id === previewId);
+    return { occasions: one ? [one] : [], preview: true };
   }
-  return { occasion: getActiveOccasion(content), preview: false };
+  return { occasions: getActiveOccasions(content), preview: false };
 }
 
 /** แสงนวลหลังภาพ หายใจเข้าออกช้า ๆ ให้ภาพไม่นิ่งสนิทเหมือนรูปติดผนัง */
@@ -125,6 +136,60 @@ function Dust({ light }: { light: boolean }) {
   );
 }
 
+/**
+ * จุดบอกว่าอยู่ภาพไหน — มีเฉพาะตอนเปิดวันสำคัญไว้หลายรายการ
+ *
+ * แยกเป็นคอมโพเนนต์ลูกเพราะ `useAutoRotate` ผูก ref ตอน mount ครั้งเดียว — ถ้าเรียกในตัวแม่
+ * ref จะยังว่างตอนรอบแรก (ยังเป็นจอรอ hydrate) แล้วนาฬิกาไม่เคยเริ่มเดินเลย
+ */
+function SlideDots({
+  occasions,
+  at,
+  light,
+  run,
+  ms,
+  onStep,
+  onPick,
+}: {
+  occasions: SplashOccasion[];
+  at: number;
+  light: boolean;
+  /** false = ยังไม่ถึงเวลาเดิน (ภาพแรกยังไม่พร้อม) หรือครบรอบ/คนกดเลือกเองแล้ว */
+  run: boolean;
+  ms: number;
+  onStep: () => void;
+  onPick: (index: number) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useAutoRotate({
+    target: box,
+    count: occasions.length,
+    at,
+    step: onStep,
+    ms,
+    alsoPause: !run,
+  });
+
+  return (
+    <div ref={box} className="relative flex items-center gap-3">
+      {occasions.map((o, i) => (
+        <button
+          key={o.id}
+          type="button"
+          onClick={() => onPick(i)}
+          aria-label={`ภาพที่ ${i + 1} จาก ${occasions.length}`}
+          aria-current={i === at}
+          className={`h-2 rounded-full transition-all duration-700 ${
+            i === at
+              ? `w-6 ${light ? "bg-amber-700/70" : "bg-amber-200/80"}`
+              : `w-2 ${light ? "bg-amber-900/25 hover:bg-amber-900/45" : "bg-white/25 hover:bg-white/45"}`
+          }`}
+        />
+      ))}
+    </div>
+  );
+}
+
 export default function SplashView({ content }: { content: SplashContent }) {
   const isClient = useIsClient();
   const reduce = useReducedMotion();
@@ -139,9 +204,39 @@ export default function SplashView({ content }: { content: SplashContent }) {
   // กันกดปุ่มซ้ำ/ตัวนับครบซ้อนกับการกดปุ่ม แล้วสั่งเปลี่ยนหน้าสองรอบ
   const leavingRef = useRef(false);
 
-  const resolved = isClient ? resolveOccasion(content) : undefined;
-  const occasion = resolved?.occasion;
-  const image = occasion?.image;
+  /** สไลด์: อยู่ภาพไหน · เปลี่ยนไปแล้วกี่ครั้ง · คนกดเลือกเองแล้วหรือยัง */
+  const [at, setAt] = useState(0);
+  const [moves, setMoves] = useState(0);
+  const [picked, setPicked] = useState(false);
+
+  const resolved = isClient ? resolveOccasions(content) : undefined;
+  const occasions = resolved?.occasions;
+  const count = occasions?.length ?? 0;
+  // ภาพแรกเป็นตัวตัดสินว่า "พร้อมเปิดหน้า" — ภาพถัดไปโหลดล่วงหน้าระหว่างที่ภาพแรกโชว์
+  const image = occasions?.[0]?.image;
+  const occasion = occasions?.[Math.min(at, Math.max(count - 1, 0))];
+
+  /** วน N รอบแล้วค้างภาพสุดท้าย = เปลี่ยนภาพทั้งหมด (รอบ × จำนวนภาพ − 1) ครั้ง */
+  const slide = splashSlide(content);
+  const finished = picked || moves >= slide.rounds * count - 1;
+
+  const nextSlide = useCallback(() => {
+    if (count <= 1) return;
+    setAt((i) => (i + 1) % count);
+    setMoves((m) => m + 1);
+  }, [count]);
+
+  const pickSlide = useCallback((index: number) => {
+    setPicked(true);
+    setAt(index);
+  }, []);
+
+  // โหลดภาพที่เหลือไว้ก่อน ไม่งั้นพอถึงคิวจะจางเข้ามาเป็นกรอบว่างแล้วภาพค่อยกระโดดโผล่
+  useEffect(() => {
+    if (!ready || !occasions) return;
+    for (const o of occasions.slice(1)) new Image().src = o.image;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, count]);
 
   useEffect(() => {
     const el = imgRef.current;
@@ -190,7 +285,7 @@ export default function SplashView({ content }: { content: SplashContent }) {
     และตั้งแต่เด้งมาถึงหน้านี้ได้เร็วขึ้น จังหวะนี้ก็ยิ่งเห็นชัด · ใช้สีของวันสำคัญแรก
     ที่เปิดอยู่ไปก่อน (เกือบทุกครั้งมีวันสำคัญเปิดอยู่ใบเดียว จึงตรงกับของจริง)
   */
-  if (resolved === undefined || occasion === undefined) {
+  if (resolved === undefined || occasions === undefined) {
     const first = content.occasions.find((o) => o.enabled);
     const firstLight = isLightSplashBg(first?.bg);
     return (
@@ -202,7 +297,7 @@ export default function SplashView({ content }: { content: SplashContent }) {
   }
 
   // เข้ามาเองทั้งที่ไม่ใช่วันสำคัญ — ไม่ปล่อยให้เจอจอดำเปล่า
-  if (occasion === null) {
+  if (!occasion) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-8 bg-black px-4 py-10 text-center">
         <p className="text-white/60">ขณะนี้ไม่มีหน้าวันสำคัญที่กำลังแสดง</p>
@@ -211,7 +306,9 @@ export default function SplashView({ content }: { content: SplashContent }) {
     );
   }
 
-  const light = isLightSplashBg(occasion.bg);
+  // พื้นหลังยึดภาพแรก — สไลด์สลับภาพแต่พื้นทั้งจอต้องนิ่ง ไม่กระพริบเปลี่ยนสีตามภาพ
+  const backdrop = occasions[0].bg;
+  const light = isLightSplashBg(backdrop);
 
   /*
     ตอนกดดูตัวอย่างจากหลังบ้านห้ามนับถอยหลัง — เจ้าหน้าที่เปิดมาตรวจรูปกับข้อความ
@@ -243,7 +340,7 @@ export default function SplashView({ content }: { content: SplashContent }) {
   return (
     <motion.main
       className={`relative flex min-h-screen flex-col items-center justify-center gap-8 overflow-hidden px-4 py-10 text-center ${splashBgClass(
-        occasion.bg,
+        backdrop,
       )}`}
       animate={leaving ? { opacity: 0, scale: 0.985 } : { opacity: 1, scale: 1 }}
       transition={{ duration: reduce ? 0.2 : EXIT_MS / 1000, ease: "easeInOut" }}
@@ -254,19 +351,52 @@ export default function SplashView({ content }: { content: SplashContent }) {
       <Dust light={light} />
 
       {/* ใช้ <img> ธรรมดาเพราะรูปเปลี่ยนได้จากหลังบ้าน ไม่รู้ขนาดล่วงหน้า */}
-      <motion.div className="relative" {...imageMotion}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          ref={imgRef}
-          src={occasion.image}
-          alt={occasion.alt}
-          // หน้านี้มีภาพเดียวและเป็นพระเอกของหน้า ให้เบราว์เซอร์จัดคิวโหลดมาก่อนอย่างอื่น
-          fetchPriority="high"
-          className={`splash-image h-auto w-full max-w-[560px] rounded-lg ring-1 ${
-            light ? "ring-black/10" : "ring-white/10"
-          }`}
-        />
+      <motion.div className="relative grid w-full max-w-[560px]" {...imageMotion}>
+        {/* ไม่ใช้ mode="wait" — ภาพเก่ากับใหม่ซ้อนกันในช่องกริดเดียว (STACKED) จะได้ไม่วูบดำ */}
+        <AnimatePresence initial={false}>
+          <motion.div
+            key={occasion.id}
+            style={STACKED}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 1.025, filter: "blur(6px)" }}
+            animate={{
+              opacity: 1,
+              scale: 1,
+              filter: "blur(0px)",
+              transition: { duration: reduce ? 0.4 : SLIDE_TIMING.splash.fade, ease: EASE },
+            }}
+            exit={{
+              opacity: 0,
+              transition: { duration: reduce ? 0.4 : SLIDE_TIMING.splash.fade * 0.85, ease: "easeInOut" },
+            }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              ref={occasion.id === occasions[0].id ? imgRef : undefined}
+              src={occasion.image}
+              alt={occasion.alt}
+              // ภาพเป็นพระเอกของหน้า ให้เบราว์เซอร์จัดคิวโหลดมาก่อนอย่างอื่น
+              fetchPriority="high"
+              className={`splash-image h-auto w-full rounded-lg ring-1 ${
+                light ? "ring-black/10" : "ring-white/10"
+              }`}
+            />
+          </motion.div>
+        </AnimatePresence>
       </motion.div>
+
+      {count > 1 && (
+        <motion.div {...step(0.6)}>
+          <SlideDots
+            occasions={occasions}
+            at={at}
+            light={light}
+            run={ready && !finished && !leaving}
+            ms={slide.ms}
+            onStep={nextSlide}
+            onPick={pickSlide}
+          />
+        </motion.div>
+      )}
 
       {/* เส้นทองลากออกจากกลาง — สัญลักษณ์ที่ใช้กับงานพิธี เพิ่มความเป็นทางการให้ทั้งหน้า */}
       <motion.div

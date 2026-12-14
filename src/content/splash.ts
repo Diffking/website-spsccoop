@@ -54,6 +54,10 @@ export type SplashContent = {
   repeat?: SplashRepeat;
   /** นับถอยหลังกี่วินาทีแล้วพาเข้าเว็บเอง — 0 หรือไม่ระบุ = ไม่นับ ให้กดปุ่มเอง */
   autoEnterSeconds?: number;
+  /** เปิดไว้หลายวันสำคัญ = สไลด์ · ภาพละกี่วินาที (ไม่ระบุ = 3) */
+  slideSeconds?: number;
+  /** วนกี่รอบแล้วค้างภาพสุดท้าย (ไม่ระบุ = 2) */
+  slideRounds?: number;
   occasions: SplashOccasion[];
 };
 
@@ -98,19 +102,29 @@ export function isOccasionActive(o: SplashOccasion, now: Date): boolean {
   return todayMd >= from.md || todayMd <= to.md;
 }
 
-/** วันสำคัญที่ต้องแสดงวันนี้ — null = ไม่ต้องแสดง splash */
+/**
+ * วันสำคัญทุกรายการที่ต้องแสดงวันนี้ เรียงตามลำดับที่จัดในหลังบ้าน — ว่าง = ไม่ต้องแสดง splash
+ *
+ * มีมากกว่าหนึ่งรายการ = หน้า splash สลับเป็นสไลด์ (ดู SPLASH_SLIDE ใน SplashView)
+ */
+export function getActiveOccasions(
+  content: SplashContent = splashContent,
+  now: Date = new Date(),
+): SplashOccasion[] {
+  if (!content.enabled) return [];
+
+  // โหมด "แสดงเดี๋ยวนี้" ข้ามการเช็ควันที่ไปเลย เอาทุกรายการที่เปิดไว้
+  if (content.timing === "now") return content.occasions.filter((o) => o.enabled);
+
+  return content.occasions.filter((o) => o.enabled && isOccasionActive(o, now));
+}
+
+/** วันสำคัญแรกที่ต้องแสดงวันนี้ — null = ไม่ต้องแสดง splash */
 export function getActiveOccasion(
   content: SplashContent = splashContent,
   now: Date = new Date(),
 ): SplashOccasion | null {
-  if (!content.enabled) return null;
-
-  // โหมด "แสดงเดี๋ยวนี้" ข้ามการเช็ควันที่ไปเลย เอารายการแรกที่เปิดไว้
-  if (content.timing === "now") {
-    return content.occasions.find((o) => o.enabled) ?? null;
-  }
-
-  return content.occasions.find((o) => o.enabled && isOccasionActive(o, now)) ?? null;
+  return getActiveOccasions(content, now)[0] ?? null;
 }
 
 /**
@@ -125,6 +139,22 @@ export function getActiveOccasion(
  */
 export const CRAWLER_UA =
   /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|lighthouse|headless/i;
+
+/** ขอบเขตของสไลด์ที่หลังบ้านตั้งได้ — ค่าที่อ่านไม่ออกหรือหลุดขอบ ถอยกลับไปค่าตั้งต้น */
+export const SLIDE_SECONDS = { min: 2, max: 15, fallback: 3 } as const;
+export const SLIDE_ROUNDS = { min: 1, max: 5, fallback: 2 } as const;
+
+/** สไลด์หน้าวันสำคัญ: ภาพละกี่มิลลิวินาที · วนกี่รอบแล้วค้างภาพสุดท้าย */
+export function splashSlide(content: SplashContent): { ms: number; rounds: number } {
+  const pick = (raw: unknown, r: { min: number; max: number; fallback: number }) => {
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= r.min && n <= r.max ? n : r.fallback;
+  };
+  return {
+    ms: Math.round(pick(content.slideSeconds, SLIDE_SECONDS) * 1000),
+    rounds: Math.trunc(pick(content.slideRounds, SLIDE_ROUNDS)),
+  };
+}
 
 /** นานสุดที่ตั้งตัวนับถอยหลังได้ — กันตั้งเป็นหลักชั่วโมงแล้วหน้าค้างอยู่อย่างนั้น */
 export const MAX_AUTO_ENTER_SECONDS = 60;

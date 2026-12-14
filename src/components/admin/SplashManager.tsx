@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Save, Loader2, Plus, Trash2, Eye, GripVertical } from "lucide-react";
+import { Save, Loader2, Plus, Trash2, Eye, ChevronUp, ChevronDown, Images } from "lucide-react";
 import {
   MAX_AUTO_ENTER_SECONDS,
+  SLIDE_ROUNDS,
+  SLIDE_SECONDS,
+  splashSlide,
   type SplashContent,
   type SplashOccasion,
   type SplashRepeat,
@@ -55,6 +58,112 @@ function badDate(value: string): boolean {
   return !/^(?:\d{4}-)?\d{2}-\d{2}$/.test(value.trim());
 }
 
+/**
+ * แผงสไลด์ — เปิดวันสำคัญไว้หลายรายการ หน้า /splash/ จะสลับภาพตามลำดับในรายการข้างล่าง
+ * (เจ้าของเว็บขอ 14 ธ.ค. 2569: ภาพละ 3 วิ · วน 2 รอบ · ค้างภาพสุดท้าย · จัดลำดับเองได้)
+ */
+function SlideControl({
+  content,
+  setContent,
+}: {
+  content: SplashContent;
+  setContent: (fn: (prev: SplashContent) => SplashContent) => void;
+}) {
+  const on = content.occasions.filter((o) => o.enabled && o.image.trim());
+  const { ms, rounds } = splashSlide(content);
+  const seconds = ms / 1000;
+  const total = on.length * rounds;
+  const last = on[on.length - 1];
+
+  return (
+    <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
+      <div className="flex items-start gap-2">
+        <Images className="mt-0.5 h-5 w-5 shrink-0 text-brand-500" />
+        <div>
+          <h2 className="font-semibold text-gray-800">สไลด์ (เมื่อเปิดไว้มากกว่า 1 ภาพ)</h2>
+          <p className="mt-0.5 text-xs leading-relaxed text-gray-500">
+            ภาพค่อย ๆ จางซ้อนกันอย่างเป็นทางการ · เรียงตามลำดับในรายการวันสำคัญข้างล่าง
+            (ใช้ปุ่ม ▲▼ จัดลำดับ) · ครบรอบแล้วค้างภาพสุดท้าย · ผู้เข้าเว็บกดจุดใต้ภาพเลือกดูเองได้
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-4">
+        <label className="block">
+          <span className="text-sm text-gray-600">ภาพละกี่วินาที</span>
+          <input
+            type="number"
+            min={SLIDE_SECONDS.min}
+            max={SLIDE_SECONDS.max}
+            step={0.5}
+            value={content.slideSeconds ?? SLIDE_SECONDS.fallback}
+            onChange={(e) => setContent((prev) => ({ ...prev, slideSeconds: Number(e.target.value) }))}
+            className="mt-1 block w-28 rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-brand-400"
+          />
+          <span className="mt-1 block text-xs text-gray-400">
+            {SLIDE_SECONDS.min}–{SLIDE_SECONDS.max} วินาที
+          </span>
+        </label>
+        <label className="block">
+          <span className="text-sm text-gray-600">วนกี่รอบ</span>
+          <input
+            type="number"
+            min={SLIDE_ROUNDS.min}
+            max={SLIDE_ROUNDS.max}
+            value={content.slideRounds ?? SLIDE_ROUNDS.fallback}
+            onChange={(e) => setContent((prev) => ({ ...prev, slideRounds: Number(e.target.value) }))}
+            className="mt-1 block w-28 rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-brand-400"
+          />
+          <span className="mt-1 block text-xs text-gray-400">
+            {SLIDE_ROUNDS.min}–{SLIDE_ROUNDS.max} รอบ แล้วค้างภาพสุดท้าย
+          </span>
+        </label>
+      </div>
+
+      <div className="mt-3 rounded-xl bg-gray-50 p-3">
+        <p className="text-xs font-medium text-gray-600">ผู้เข้าเว็บจะเห็นตามลำดับนี้</p>
+        {on.length <= 1 ? (
+          <p className="mt-1.5 text-sm text-gray-500">
+            {on.length === 0
+              ? "ยังไม่มีวันสำคัญที่เปิดไว้"
+              : "เปิดไว้ภาพเดียว — แสดงภาพนิ่ง ไม่สลับ"}
+          </p>
+        ) : (
+          <>
+            <ol className="mt-2 flex flex-wrap items-center gap-2">
+              {Array.from({ length: total }, (_, k) => {
+                const o = on[k % on.length];
+                const end = k === total - 1;
+                return (
+                  <li key={k} className="flex items-center gap-2">
+                    <span
+                      className={`flex items-center gap-1.5 rounded-lg bg-white py-1 pl-1 pr-2 text-xs ring-1 ${
+                        end ? "ring-brand-400" : "ring-gray-200"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={o.image} alt="" className="h-7 w-7 rounded object-cover" />
+                      <span className="max-w-[9rem] truncate text-gray-700">{o.name}</span>
+                      {end && <span className="font-medium text-brand-600">ค้าง</span>}
+                    </span>
+                    {!end && <span className="text-gray-300">→</span>}
+                  </li>
+                );
+              })}
+            </ol>
+            <p className="mt-2 text-xs text-gray-500">
+              ภาพละ {seconds} วินาที · รวมราว {Math.round((total - 1) * seconds)} วินาที
+              แล้วค้างที่ “{last.name}”
+              {(content.timing ?? "schedule") === "schedule" &&
+                " · โหมดตามวันที่: สไลด์จะมีเฉพาะภาพที่ถึงช่วงวันของตัวเองในวันนั้น"}
+            </p>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export default function SplashManager({ initial }: { initial: SplashContent }) {
   const [content, setContent] = useState<SplashContent>(initial);
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -72,6 +181,17 @@ export default function SplashManager({ initial }: { initial: SplashContent }) {
       ...prev,
       occasions: [...prev.occasions, { ...BLANK, id: `occasion-${Date.now()}` }],
     }));
+  }
+
+  /** เลื่อนขึ้น/ลง — ลำดับในรายการ = ลำดับที่ภาพขึ้นในสไลด์ */
+  function moveOccasion(index: number, by: -1 | 1) {
+    setContent((prev) => {
+      const to = index + by;
+      if (to < 0 || to >= prev.occasions.length) return prev;
+      const list = [...prev.occasions];
+      [list[index], list[to]] = [list[to], list[index]];
+      return { ...prev, occasions: list };
+    });
   }
 
   function removeOccasion(index: number) {
@@ -201,6 +321,8 @@ export default function SplashManager({ initial }: { initial: SplashContent }) {
         </label>
       </section>
 
+      <SlideControl content={content} setContent={setContent} />
+
       <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -227,7 +349,34 @@ export default function SplashManager({ initial }: { initial: SplashContent }) {
           {content.occasions.map((o, i) => (
             <div key={i} className="rounded-xl border border-gray-200 p-3">
               <div className="flex items-center gap-2">
-                <GripVertical className="h-4 w-4 shrink-0 text-gray-300" />
+                <div className="flex shrink-0 flex-col">
+                  <button
+                    type="button"
+                    onClick={() => moveOccasion(i, -1)}
+                    disabled={i === 0}
+                    title="เลื่อนขึ้น (ขึ้นก่อนในสไลด์)"
+                    className="rounded p-0.5 text-gray-400 transition hover:bg-gray-100 hover:text-brand-600 disabled:opacity-25 disabled:hover:bg-transparent"
+                  >
+                    <ChevronUp className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveOccasion(i, 1)}
+                    disabled={i === content.occasions.length - 1}
+                    title="เลื่อนลง (ขึ้นทีหลังในสไลด์)"
+                    className="rounded p-0.5 text-gray-400 transition hover:bg-gray-100 hover:text-brand-600 disabled:opacity-25 disabled:hover:bg-transparent"
+                  >
+                    <ChevronDown className="h-4 w-4" />
+                  </button>
+                </div>
+                <span
+                  title="ลำดับในสไลด์"
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                    o.enabled ? "bg-brand-50 text-brand-700" : "bg-gray-100 text-gray-400"
+                  }`}
+                >
+                  {i + 1}
+                </span>
                 <input
                   value={o.name}
                   onChange={(e) => setOccasion(i, { name: e.target.value })}
