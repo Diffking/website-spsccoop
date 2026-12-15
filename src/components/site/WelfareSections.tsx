@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CalendarClock, FileText } from "lucide-react";
 import SlideProgress from "@/components/ui/SlideProgress";
+import CountBadge from "@/components/ui/CountBadge";
 import { useAutoRotate } from "@/lib/useAutoRotate";
 import { STACKED, fadeSwap } from "@/lib/slideMotion";
 import { CardDocs, DocTables } from "@/components/site/DocLinks";
@@ -88,12 +89,12 @@ export default function WelfareSections({
             key={g.key}
             onClick={() => setAt(i)}
             aria-current={i === at ? "true" : undefined}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+            className={`inline-flex items-center gap-2 rounded-full py-1.5 pl-4 pr-2 text-sm font-medium transition ${
               i === at ? g.tone.active : "bg-gray-100 text-gray-600 hover:bg-gray-200"
             }`}
           >
             {g.label}
-            <span className="ml-1.5 text-xs opacity-70">{g.items.length}</span>
+            <CountBadge n={g.items.length} active={i === at} />
           </button>
         ))}
       </div>
