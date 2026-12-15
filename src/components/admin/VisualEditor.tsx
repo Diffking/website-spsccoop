@@ -7,7 +7,6 @@ import {
   ChevronUp,
   Code2,
   Copy,
-  FilePlus2,
   FileText,
   GripVertical,
   FileType2,
@@ -1154,7 +1153,7 @@ function TableView({
           </span>
         )}
 
-        {((drop !== null && drop !== -2) || busy) && (
+        {(drop !== null || busy) && (
           <span className="edit-drop-hint">
             {busy ? (
               <>
@@ -1168,70 +1167,6 @@ function TableView({
           </span>
         )}
       </div>
-
-      {/*
-        ช่องโยนไฟล์ที่เห็นตลอด — เจ้าของเว็บทัก 15 ธ.ค. 2569 ว่าของเดิมต้องคลิกตารางก่อนถึงจะมีปุ่ม
-        และการลากลงตารางไม่มีอะไรบอกเลย ดูแล้วไม่รู้ว่าต้องทำอะไร · เฉพาะตารางที่มีไอคอน PDF
-      */}
-      {isDocs && (
-        <div className="mt-2 space-y-1.5">
-          <label
-            onDragOver={(e) => {
-              if (!hasFiles(e)) return;
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "copy";
-              setDrop(-2);
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null);
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDrop(null);
-              if (!hasFiles(e) || busy) return;
-              const list = Array.from(e.dataTransfer.files);
-              if (list.length > 0) void files.addFiles(list);
-            }}
-            className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed px-4 py-5 text-center transition ${
-              drop === -2 ? "border-brand-500 bg-brand-50" : "border-gray-300 bg-gray-50 hover:border-brand-400 hover:bg-brand-50/50"
-            } ${busy ? "pointer-events-none opacity-70" : ""}`}
-          >
-            {busy ? (
-              <Loader2 className="h-7 w-7 animate-spin text-brand-600" />
-            ) : (
-              <FilePlus2 className="h-7 w-7 text-brand-600" />
-            )}
-            <span className="text-base font-semibold text-gray-700">
-              {busy ?? "เพิ่มเอกสารใหม่ — ลากไฟล์ PDF มาวางที่นี่ หรือกดเพื่อเลือกไฟล์"}
-            </span>
-            <span className="text-xs text-gray-500">
-              {shape.atTop ? "ขึ้นเป็นแถวใหม่บนสุดของตาราง" : "ขึ้นเป็นแถวใหม่ท้ายตาราง"} · เลือกหลายไฟล์พร้อมกันได้ ·
-              ระบบตั้งชื่อรายการให้ ตรวจแล้วแก้ได้
-            </span>
-            <input
-              type="file"
-              accept=".pdf,application/pdf"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                const list = Array.from(e.target.files ?? []);
-                e.target.value = "";
-                if (list.length > 0 && !busy) void files.addFiles(list);
-              }}
-            />
-          </label>
-          <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
-            <span>จะเปลี่ยนไฟล์ของแถวเดิม — ลากไฟล์ใหม่ไปวางทับไอคอน PDF ของแถวนั้นในตาราง</span>
-            <button
-              type="button"
-              onClick={() => setManaging(true)}
-              className="rounded-lg border border-brand-200 bg-white px-2.5 py-1 font-semibold text-brand-700 hover:bg-brand-50"
-            >
-              จัดการแบบรายการ (เปลี่ยน · ลบ · เรียงลำดับ)
-            </button>
-          </span>
-        </div>
-      )}
 
       {error && <p className="edit-error mt-1">{error}</p>}
       {notice && !managing && <p className="edit-guess-note">{notice}</p>}
