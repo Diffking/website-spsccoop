@@ -32,8 +32,10 @@ export default async function EditPagePage({ params }: { params: Promise<{ id: s
     .catch(() => []);
 
   // หน้าเอกสารดาวน์โหลด — วางการ์ดอัปโหลดไว้บนสุด เห็นทันทีไม่ว่าเปิดแท็บไหนอยู่
+  // หน้ารวม "ดาวน์โหลดเอกสาร" ต้องมีด้วย — เจ้าหน้าที่ทำงานจากหน้านี้ (เคยแนบ PDF ลงหน้ารวมแทนหน้าประเภท 15 ธ.ค. 2569)
   const isDocPage = page.slug.startsWith("downloads/") && page.body.includes("pdf-icon");
-  const docPages = isDocPage
+  const isDocHub = page.slug === "downloads";
+  const docPages = isDocPage || isDocHub
     ? filterPages(
         user,
         await db.page.findMany({
@@ -56,7 +58,9 @@ export default async function EditPagePage({ params }: { params: Promise<{ id: s
       </header>
 
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-5">
-        {isDocPage && <DocUploadCard pages={docPages} initialId={page.id} inEditor />}
+        {(isDocPage || isDocHub) && (
+          <DocUploadCard pages={docPages} initialId={isDocPage ? page.id : undefined} inEditor />
+        )}
         <PageEditor
           page={{
             id: page.id,
