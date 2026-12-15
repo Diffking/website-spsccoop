@@ -101,7 +101,7 @@ export default function RateSections({
             }`}
           >
             {g.label}
-            <CountBadge n={g.rows.length} active={i === at} tone={g.tone.text} />
+            <CountBadge n={g.rows.length} />
           </button>
         ))}
       </div>
