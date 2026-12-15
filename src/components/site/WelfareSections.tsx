@@ -94,7 +94,7 @@ export default function WelfareSections({
             }`}
           >
             {g.label}
-            <CountBadge n={g.items.length} active={i === at} tone={g.tone.text} />
+            <CountBadge n={g.items.length} />
           </button>
         ))}
       </div>
