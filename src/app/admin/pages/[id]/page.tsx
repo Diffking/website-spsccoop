@@ -7,6 +7,7 @@ import { ADMIN_HOME, canPage, filterPages } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { AI_READY } from "@/lib/ai";
 import PageEditor from "@/components/admin/PageEditor";
+import DocUploadCard from "@/components/admin/DocUploadCard";
 import { pageFolder } from "@/lib/assetFolders";
 import { usedCategories } from "@/lib/pageGroups";
 
@@ -30,6 +31,19 @@ export default async function EditPagePage({ params }: { params: Promise<{ id: s
     .findMany({ select: { slug: true, category: true } })
     .catch(() => []);
 
+  // หน้าเอกสารดาวน์โหลด — วางการ์ดอัปโหลดไว้บนสุด เห็นทันทีไม่ว่าเปิดแท็บไหนอยู่
+  const isDocPage = page.slug.startsWith("downloads/") && page.body.includes("pdf-icon");
+  const docPages = isDocPage
+    ? filterPages(
+        user,
+        await db.page.findMany({
+          where: { slug: { startsWith: "downloads/" }, body: { contains: "pdf-icon" } },
+          orderBy: { slug: "asc" },
+          select: { id: true, slug: true, title: true, body: true, category: true, assetFolder: true },
+        }),
+      ).map((p) => ({ id: p.id, slug: p.slug, title: p.title, body: p.body, folder: p.assetFolder ?? pageFolder(p.slug) }))
+    : [];
+
   return (
     <>
       <header className="border-b border-gray-200 bg-white">
@@ -41,7 +55,8 @@ export default async function EditPagePage({ params }: { params: Promise<{ id: s
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-5">
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-5">
+        {isDocPage && <DocUploadCard pages={docPages} initialId={page.id} inEditor />}
         <PageEditor
           page={{
             id: page.id,
