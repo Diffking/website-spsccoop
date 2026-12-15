@@ -21,12 +21,13 @@ export async function GET() {
   for (const [value, label] of Object.entries(FOLDERS)) found.set(value, label);
 
   const [pages, media] = await Promise.all([
-    db.page.findMany({ select: { slug: true, assetFolder: true } }).catch(() => []),
+    db.page.findMany({ select: { slug: true, title: true, assetFolder: true } }).catch(() => []),
     db.media.findMany({ select: { url: true }, take: 2000 }).catch(() => []),
   ]);
 
   for (const page of pages) {
-    if (page.assetFolder) found.set(page.assetFolder, `หน้า ${page.slug}`);
+    // ชื่อหน้าภาษาไทย ไม่ใช่ที่อยู่ — เจ้าหน้าที่อ่าน slug ไม่ออก (เจ้าของเว็บทัก 15 ธ.ค. 2569)
+    if (page.assetFolder) found.set(page.assetFolder, `หน้า ${page.title}`);
   }
 
   // ที่อยู่ไฟล์หน้าตาแบบ https://โดเมน/assets/<โฟลเดอร์>/<ชื่อไฟล์> — เอาส่วนกลางมา

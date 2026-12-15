@@ -200,10 +200,13 @@ function FolderChoice({
   onOpen,
   naming,
   setNaming,
+  plain = false,
 }: {
   value: string;
   onChange: (next: string) => void;
   folders: { value: string; label: string }[];
+  /** โชว์แค่ชื่อภาษาไทย ไม่มีที่อยู่โฟลเดอร์ ไม่มีปุ่มสร้างใหม่ (ใช้กับหน้าเอกสารดาวน์โหลด) */
+  plain?: boolean;
   onOpen: () => void;
   naming: boolean;
   setNaming: (next: boolean) => void;
@@ -257,14 +260,14 @@ function FolderChoice({
           )}
           {folders.map((f) => (
             <option key={f.value} value={f.value}>
-              {f.value} — {f.label}
+              {plain ? f.label.replace(/^หน้า\s*/, "") : `${f.value} — ${f.label}`}
             </option>
           ))}
-          <option value="__new">＋ สร้างโฟลเดอร์ใหม่…</option>
+          {!plain && <option value="__new">＋ สร้างโฟลเดอร์ใหม่…</option>}
         </select>
       )}
 
-      <p className="mt-1 px-1 text-[11px] text-gray-400">assets/{value}</p>
+      {!plain && <p className="mt-1 px-1 text-[11px] text-gray-400">assets/{value}</p>}
     </div>
   );
 }
@@ -359,6 +362,14 @@ export default function ContentToolbar({ textarea, value, onChange, folder = "pa
    */
   const [saveTo, setSaveTo] = useState(folder);
   const [folderList, setFolderList] = useState<{ value: string; label: string }[]>([]);
+  /*
+   * หน้าเอกสารดาวน์โหลด — ให้เลือกได้แค่ 5 ประเภทของหมวดนี้ (สินเชื่อ · สวัสดิการ · แจ้งความประสงค์ ·
+   * สมัครสมาชิก · เกษียณ) เป็นชื่อภาษาไทย · เดิมขึ้นทุกโฟลเดอร์ในระบบ เจ้าของเว็บทักว่ามั่ว (15 ธ.ค. 2569)
+   */
+  const downloadMode = folder.startsWith("pages/download");
+  const shownFolders = downloadMode
+    ? folderList.filter((f) => f.value.startsWith("pages/download-doc-"))
+    : folderList;
   const [newFolder, setNewFolder] = useState(false);
   /**
    * แนบ PDF แบบไหน — "card" คือการ์ดอ่าน E-Book (แบบเดิม)
@@ -1025,7 +1036,8 @@ export default function ContentToolbar({ textarea, value, onChange, folder = "pa
               <FolderChoice
                 value={saveTo}
                 onChange={setSaveTo}
-                folders={folderList}
+                folders={shownFolders}
+                plain={downloadMode}
                 onOpen={() => void loadFolders()}
                 naming={newFolder}
                 setNaming={setNewFolder}
@@ -1197,7 +1209,8 @@ export default function ContentToolbar({ textarea, value, onChange, folder = "pa
               <FolderChoice
                 value={saveTo}
                 onChange={setSaveTo}
-                folders={folderList}
+                folders={shownFolders}
+                plain={downloadMode}
                 onOpen={() => void loadFolders()}
                 naming={newFolder}
                 setNaming={setNewFolder}
