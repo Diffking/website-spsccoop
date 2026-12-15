@@ -83,18 +83,18 @@ export default function WelfareSections({
   return (
     <div ref={box} {...auto.hover} className="my-6">
       {/* ปุ่มเลือกกลุ่ม — ตัวเลขบอกว่ากลุ่มนั้นมีกี่รายการ จะได้รู้ว่าคุ้มกดไหม */}
-      <div className="flex flex-wrap justify-center gap-2">
+      <div className="flex flex-wrap justify-center gap-x-4 gap-y-4 pt-2">
         {groups.map((g, i) => (
           <button
             key={g.key}
             onClick={() => setAt(i)}
             aria-current={i === at ? "true" : undefined}
-            className={`inline-flex items-center gap-2 rounded-full py-1.5 pl-4 pr-2 text-sm font-medium transition ${
+            className={`relative rounded-full px-4 py-1.5 text-sm font-medium transition ${
               i === at ? g.tone.active : "bg-gray-100 text-gray-600 hover:bg-gray-200"
             }`}
           >
             {g.label}
-            <CountBadge n={g.items.length} active={i === at} />
+            <CountBadge n={g.items.length} active={i === at} tone={g.tone.text} />
           </button>
         ))}
       </div>

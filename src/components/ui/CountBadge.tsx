@@ -1,20 +1,32 @@
 /**
- * ป้ายจำนวนรายการท้ายปุ่มเลือกกลุ่ม (หน้าสวัสดิการ · อัตราดอกเบี้ย)
+ * ป้ายจำนวนรายการ ลอยเกาะมุมขวาบนของปุ่มเลือกกลุ่ม (หน้าสวัสดิการ · อัตราดอกเบี้ย)
  *
- * ของเดิมเป็นแค่ตัวเลขจาง ๆ ไม่มีพื้น อ่านแล้วเหมือนตัวเลขพิมพ์ติดท้ายชื่อ
- * ("ภายใน 30 วัน1") · ทำเป็นวงกลมมีพื้นแยกจากชื่อให้เห็นว่าเป็นตัวนับ
+ * ของเดิมเป็นตัวเลขจาง ๆ ติดท้ายชื่อ อ่านแล้วเหมือน "ภายใน 30 วัน1"
+ * เจ้าของเว็บขอให้ยกขึ้นเป็นป้ายแจ้งเตือนแบบลอยมุม (15 ธ.ค. 2569)
  *
- * - ปุ่มที่เลือกอยู่ (พื้นสีทึบ ตัวขาว) → พื้นขาวโปร่ง ตัวขาว
- * - ปุ่มที่ไม่ได้เลือก (พื้นเทา) → พื้นขาว มีเส้นขอบ ตัวเทาเข้ม
+ * ⚠️ ปุ่มที่ครอบต้องเป็น `relative` · และแถวปุ่มต้องเว้นที่ด้านบน/ระหว่างปุ่มไว้
+ *    ไม่งั้นป้ายไปทับปุ่มข้างเคียงหรือโดนตัดขอบ
  *
- * `min-w-5` + `px-1.5` ให้เลขหลักเดียวเป็นวงกลม หลักสองเป็นแคปซูล ไม่ล้นวง
+ * - ปุ่มที่เลือกอยู่ → พื้นขาว ตัวเลขสีเดียวกับกลุ่ม (`tone`)
+ * - ปุ่มที่ไม่ได้เลือก → พื้นเทาเข้ม ตัวขาว
+ * - ขอบขาว 2px ทั้งคู่ แยกป้ายออกจากตัวปุ่มให้เห็นว่าลอยอยู่
+ *
  * ข้อความ "รายการ" ซ่อนไว้ให้โปรแกรมอ่านหน้าจอ ไม่ให้อ่านแค่ "สาม"
  */
-export default function CountBadge({ n, active }: { n: number; active: boolean }) {
+export default function CountBadge({
+  n,
+  active,
+  tone,
+}: {
+  n: number;
+  active: boolean;
+  /** สีตัวเลขตอนปุ่มถูกเลือก — ใช้ `tone.text` ของกลุ่ม */
+  tone: string;
+}) {
   return (
     <span
-      className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold leading-none tabular-nums ${
-        active ? "bg-white/25 text-white" : "bg-white text-gray-700 ring-1 ring-gray-300"
+      className={`pointer-events-none absolute -right-2 -top-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none tabular-nums shadow ring-2 ring-white transition ${
+        active ? `bg-white ${tone}` : "bg-gray-500 text-white"
       }`}
     >
       {n}
