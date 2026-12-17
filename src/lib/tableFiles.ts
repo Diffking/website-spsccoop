@@ -259,6 +259,32 @@ export function sortFiles<T extends { name: string }>(files: T[]): T[] {
     .map((x) => x.f);
 }
 
+/** ป้ายหน้าเลขลำดับ — <span class="badge pink">New</span> (ช่องว่างท้ายป้ายติดไปด้วย) */
+const BADGE = /<span\b[^>]*class="[^"]*\bbadge\b[^"]*"[^>]*>[\s\S]*?<\/span>\s*/i;
+
+/**
+ * ใส่แถวใหม่ลงตาราง แล้วย้ายป้าย (เช่น New) จากแถวที่อยู่ติดกันมาไว้ที่แถวใหม่
+ *
+ * ป้ายเป็นข้อความที่พิมพ์ฝังไว้ในช่องเลขลำดับ ไม่ได้ติดเองตามแถวใหม่ที่สุด — ถ้าไม่ย้าย
+ * แถวใหม่ขึ้นบนสุดแล้ว "New" ค้างอยู่ที่แถวเดิมซึ่งกลายเป็นลำดับ 2 (เจอจริง 17 ธ.ค. 2569 หน้าเอกสารด้านสินเชื่อ)
+ * · ย้ายเฉพาะป้ายของแถวที่ติดกับตำแหน่งแถวใหม่ (บนสุด/ล่างสุดที่มีเลข) แถวอื่นที่ติดป้ายไว้เองไม่แตะ
+ * · อัปหลายไฟล์ในรอบเดียว ป้ายย้ายต่อไปเรื่อย ๆ จนอยู่ที่แถวที่เพิ่มล่าสุดแถวเดียว
+ */
+export function insertRow(rows: string[][], fresh: string[], atTop: boolean, numCol: number): string[][] {
+  const next = atTop ? [fresh, ...rows] : [...rows, fresh];
+  if (numCol < 0) return next;
+  const at = atTop ? 0 : next.length - 1;
+  const order = atTop ? next.map((_, i) => i).slice(1) : next.map((_, i) => i).slice(0, -1).reverse();
+  const neighbor = order.find((i) => NUMBER_AT_END.test(plainText(next[i][numCol] ?? "")));
+  if (neighbor === undefined) return next;
+  const badge = BADGE.exec(next[neighbor][numCol] ?? "")?.[0];
+  if (!badge) return next;
+  const swap = (i: number, cell: string) => next[i].map((c, k) => (k === numCol ? cell : c));
+  next[neighbor] = swap(neighbor, (next[neighbor][numCol] ?? "").replace(BADGE, ""));
+  next[at] = swap(at, badge + (next[at][numCol] ?? "").replace(BADGE, ""));
+  return next;
+}
+
 /** เรียงเลขลำดับใหม่ 1, 2, 3 … — ป้ายข้างหน้า (เช่น New) คงไว้ · แถวที่ไม่มีเลขข้ามไป */
 export function renumber(rows: string[][], numCol: number): string[][] {
   if (numCol < 0) return rows;
