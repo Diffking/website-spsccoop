@@ -61,6 +61,8 @@ type Props = {
   aiFormatDefault?: boolean;
   /** โหมดแก้ไขที่ผู้ใช้เลือกไว้ครั้งก่อน (อ่านจาก cookie ฝั่งเซิร์ฟเวอร์) */
   modeDefault?: Mode;
+  /** หน้าเอกสารดาวน์โหลด — อัปไฟล์ผ่านการ์ดอัปโหลด ตัวแก้เนื้อหาพับเป็นปุ่ม "ขั้นสูง" ท้ายหน้า */
+  foldContent?: boolean;
 };
 
 /**
@@ -110,7 +112,10 @@ export default function PageEditor({
   aiFormatDefault = true,
   modeDefault = "ui",
   categories = [],
+  foldContent = false,
 }: Props) {
+  const folded = foldContent;
+  const [showContent, setShowContent] = useState(false);
   const router = useRouter();
   const textarea = useRef<HTMLTextAreaElement>(null);
   const [title, setTitle] = useState(page.title);
@@ -279,6 +284,104 @@ export default function PageEditor({
     router.push("/admin/pages/");
   }
 
+  const contentStep = folded ? (aiReady ? 5 : 4) : 2;
+  const contentSection = (
+        <Section
+          step={contentStep}
+          bare
+          icon={MousePointerClick}
+          title="เนื้อหาในหน้า"
+          desc="พิมพ์ทับบนหน้าเว็บได้เลย ไม่ต้องรู้เรื่องโค้ด"
+        >
+          {/*
+            ชื่อแท็บเป็นภาษาไทยก่อน ป้าย EditUI/EditCode เป็นตัวเล็กห้อยไว้ —
+            เจ้าหน้าที่ที่ไม่ได้เรียนคอมพิวเตอร์อ่าน "EditUI" แล้วไม่รู้ว่าคืออะไร
+            แต่ชื่อเดิมยังต้องอยู่ เพราะเป็นชื่อที่ใช้เรียกกันในทีมแล้ว
+          */}
+          <div className="flex border-b border-gray-100">
+            {(
+              [
+                ["ui", "แก้บนหน้าเว็บ", "EditUI", MousePointerClick, "คลิกที่ข้อความบนหน้าเว็บแล้วพิมพ์ทับได้เลย"],
+                ["code", "แก้เป็นโค้ด", "EditCode", Code2, "พิมพ์ HTML เอง สำหรับคนที่อ่านโค้ดออก"],
+              ] as const
+            ).map(([key, label, tag, Icon, hint]) => (
+              <button
+                key={key}
+                onClick={() => changeMode(key)}
+                title={hint}
+                className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-sm transition ${
+                  mode === key
+                    ? "border-b-2 border-brand-500 font-medium text-brand-700"
+                    : "text-gray-500 hover:text-gray-700"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+                <span className="text-[10px] font-normal text-gray-400">{tag}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* บอกวิธีใช้ตั้งแต่บรรทัดแรก ไม่ต้องให้เดาเอาเองว่าคลิกตรงไหนได้บ้าง */}
+          {mode === "ui" && (
+            <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-gray-100 bg-brand-50/60 px-4 py-2 text-xs text-brand-900">
+              <span>คลิกที่ตัวหนังสือแล้วพิมพ์ทับได้เลย</span>
+              <span>ชี้ที่เนื้อหาจะมีปุ่มย้าย/ลบขึ้นมาด้านบน</span>
+              <span>เพิ่มของใหม่ที่ปุ่ม “เพิ่มเนื้อหา” ล่างสุด</span>
+              <span className="font-semibold">แก้เสร็จต้องกดบันทึกด้วย</span>
+            </p>
+          )}
+
+          {mode === "ui" && (
+            <VisualEditor value={content} onChange={setContent} folder={assetFolder} />
+          )}
+
+          {mode === "code" && (
+            <>
+              <ContentToolbar
+                textarea={textarea}
+                value={content}
+                onChange={setContent}
+                folder={assetFolder}
+              />
+              <textarea
+                ref={textarea}
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                rows={16}
+                placeholder="พิมพ์เนื้อหาที่นี่ ใส่แท็ก HTML ได้ เช่น <h2>หัวข้อ</h2> <p>ย่อหน้า</p>"
+                // สูงตามจอ (หักหัวเว็บกับแถบปุ่มออก) — จอใหญ่จะได้ใช้พื้นที่คุ้ม ไม่ใช่ช่องเตี้ย ๆ กลางจอโล่ง
+                className="min-h-[60vh] w-full resize-y p-4 font-mono text-sm leading-relaxed outline-none"
+              />
+            </>
+          )}
+
+          {/*
+            เตือนเมื่อโครงสร้างเพี้ยน — </div> เกินหรือแท็บหลุดออกนอกกล่อง
+            อาการนี้หน้าเว็บจะดูเหมือนพัง (ปุ่มแท็บขึ้นไม่ครบ เนื้อหากองใต้หน้า)
+            แต่ในช่องพิมพ์ดูปกติ ถ้าไม่บอกไว้ตรงนี้จะไม่มีทางรู้จนกว่าจะเปิดหน้าเว็บจริง
+          */}
+          {problems.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
+              <span>โครงสร้างเนื้อหาเพี้ยน: {problems.join(" · ")}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setContent(repairStructure(content));
+                  setStatus({
+                    kind: "ok",
+                    text: "ซ่อมโครงสร้างให้แล้ว — ข้อความเหมือนเดิมทุกตัวอักษร ตรวจแล้วกดบันทึกด้วย",
+                  });
+                }}
+                className="ml-auto rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700"
+              >
+                ซ่อมโครงสร้างให้
+              </button>
+            </div>
+          )}
+        </Section>
+  );
+
   return (
     <div className="space-y-4">
       {/* ---------- 1 · ชื่อและที่อยู่ ---------- */}
@@ -308,105 +411,12 @@ export default function PageEditor({
         </label>
       </Section>
 
-      {/* ---------- 2 · เนื้อหา ---------- */}
-      <Section
-        step={2}
-        bare
-        icon={MousePointerClick}
-        title="เนื้อหาในหน้า"
-        desc="พิมพ์ทับบนหน้าเว็บได้เลย ไม่ต้องรู้เรื่องโค้ด"
-      >
-        {/*
-          ชื่อแท็บเป็นภาษาไทยก่อน ป้าย EditUI/EditCode เป็นตัวเล็กห้อยไว้ —
-          เจ้าหน้าที่ที่ไม่ได้เรียนคอมพิวเตอร์อ่าน "EditUI" แล้วไม่รู้ว่าคืออะไร
-          แต่ชื่อเดิมยังต้องอยู่ เพราะเป็นชื่อที่ใช้เรียกกันในทีมแล้ว
-        */}
-        <div className="flex border-b border-gray-100">
-          {(
-            [
-              ["ui", "แก้บนหน้าเว็บ", "EditUI", MousePointerClick, "คลิกที่ข้อความบนหน้าเว็บแล้วพิมพ์ทับได้เลย"],
-              ["code", "แก้เป็นโค้ด", "EditCode", Code2, "พิมพ์ HTML เอง สำหรับคนที่อ่านโค้ดออก"],
-            ] as const
-          ).map(([key, label, tag, Icon, hint]) => (
-            <button
-              key={key}
-              onClick={() => changeMode(key)}
-              title={hint}
-              className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-sm transition ${
-                mode === key
-                  ? "border-b-2 border-brand-500 font-medium text-brand-700"
-                  : "text-gray-500 hover:text-gray-700"
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-              <span className="text-[10px] font-normal text-gray-400">{tag}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* บอกวิธีใช้ตั้งแต่บรรทัดแรก ไม่ต้องให้เดาเอาเองว่าคลิกตรงไหนได้บ้าง */}
-        {mode === "ui" && (
-          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-gray-100 bg-brand-50/60 px-4 py-2 text-xs text-brand-900">
-            <span>คลิกที่ตัวหนังสือแล้วพิมพ์ทับได้เลย</span>
-            <span>ชี้ที่เนื้อหาจะมีปุ่มย้าย/ลบขึ้นมาด้านบน</span>
-            <span>เพิ่มของใหม่ที่ปุ่ม “เพิ่มเนื้อหา” ล่างสุด</span>
-            <span className="font-semibold">แก้เสร็จต้องกดบันทึกด้วย</span>
-          </p>
-        )}
-
-        {mode === "ui" && (
-          <VisualEditor value={content} onChange={setContent} folder={assetFolder} />
-        )}
-
-        {mode === "code" && (
-          <>
-            <ContentToolbar
-              textarea={textarea}
-              value={content}
-              onChange={setContent}
-              folder={assetFolder}
-            />
-            <textarea
-              ref={textarea}
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              rows={16}
-              placeholder="พิมพ์เนื้อหาที่นี่ ใส่แท็ก HTML ได้ เช่น <h2>หัวข้อ</h2> <p>ย่อหน้า</p>"
-              // สูงตามจอ (หักหัวเว็บกับแถบปุ่มออก) — จอใหญ่จะได้ใช้พื้นที่คุ้ม ไม่ใช่ช่องเตี้ย ๆ กลางจอโล่ง
-              className="min-h-[60vh] w-full resize-y p-4 font-mono text-sm leading-relaxed outline-none"
-            />
-          </>
-        )}
-
-        {/*
-          เตือนเมื่อโครงสร้างเพี้ยน — </div> เกินหรือแท็บหลุดออกนอกกล่อง
-          อาการนี้หน้าเว็บจะดูเหมือนพัง (ปุ่มแท็บขึ้นไม่ครบ เนื้อหากองใต้หน้า)
-          แต่ในช่องพิมพ์ดูปกติ ถ้าไม่บอกไว้ตรงนี้จะไม่มีทางรู้จนกว่าจะเปิดหน้าเว็บจริง
-        */}
-        {problems.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
-            <span>โครงสร้างเนื้อหาเพี้ยน: {problems.join(" · ")}</span>
-            <button
-              type="button"
-              onClick={() => {
-                setContent(repairStructure(content));
-                setStatus({
-                  kind: "ok",
-                  text: "ซ่อมโครงสร้างให้แล้ว — ข้อความเหมือนเดิมทุกตัวอักษร ตรวจแล้วกดบันทึกด้วย",
-                });
-              }}
-              className="ml-auto rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700"
-            >
-              ซ่อมโครงสร้างให้
-            </button>
-          </div>
-        )}
-      </Section>
+      {/* ---------- 2 · เนื้อหา (หน้าเอกสารดาวน์โหลด: พับไว้ท้ายหน้า) ---------- */}
+      {!folded && contentSection}
 
       {/* ---------- 3 · ที่เก็บไฟล์และการจัดกลุ่ม ---------- */}
       <Section
-        step={3}
+        step={folded ? 2 : 3}
         icon={FolderTree}
         title="ที่เก็บไฟล์และการจัดกลุ่ม"
         desc="ตั้งครั้งเดียวตอนสร้างหน้า — ไม่มีผลกับหน้าตาของหน้าเว็บ"
@@ -468,7 +478,7 @@ export default function PageEditor({
       {/* ---------- 4 · AI ช่วยจัดรูปแบบ ---------- */}
       {aiReady && (
         <Section
-          step={4}
+          step={folded ? 3 : 4}
           icon={Sparkles}
           title="ให้ AI ช่วยจัดรูปแบบ"
           desc="จัดโครงให้อย่างเดียว ไม่แก้ถ้อยคำ — ทำงานตอนกดบันทึก"
@@ -506,7 +516,7 @@ export default function PageEditor({
 
       {/* ---------- 5 · เผยแพร่และบันทึก ---------- */}
       <Section
-        step={aiReady ? 5 : 4}
+        step={(aiReady ? 5 : 4) - (folded ? 1 : 0)}
         icon={Save}
         title="เผยแพร่และบันทึก"
         desc="หน้านี้ไม่ได้บันทึกให้เอง — แก้เสร็จต้องกดบันทึกทุกครั้ง"
@@ -561,6 +571,29 @@ export default function PageEditor({
           </button>
         </div>
       </Section>
+
+      {/*
+        หน้าเอกสารดาวน์โหลด — อัปไฟล์ทางการ์ดอัปโหลดบนสุดทางเดียว (เจ้าของเว็บสั่ง 17 ธ.ค. 2569 ว่าสองทางซ้ำซ้อน)
+        ตัวแก้เนื้อหาพับไว้ท้ายหน้า ยังต้องมีไว้แก้คำผิด · ลบ/เปลี่ยนไฟล์แถวเดิม · ย้ายป้าย New · แก้การ์ดบนหน้ารวม
+      */}
+      {folded &&
+        (showContent ? (
+          contentSection
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowContent(true)}
+            className="flex w-full items-center gap-2 rounded-xl border border-dashed border-gray-300 bg-white px-4 py-3 text-left text-sm text-gray-600 transition hover:border-brand-400 hover:text-brand-700"
+          >
+            <Wrench className="h-4 w-4 shrink-0" />
+            <span className="min-w-0">
+              <span className="block font-medium">แก้ไขเนื้อหาหน้านี้โดยตรง (ขั้นสูง)</span>
+              <span className="block text-xs text-gray-400">
+                ใช้เฉพาะตอนแก้คำผิด ลบแถวเก่า เปลี่ยนไฟล์ของแถวเดิม หรือย้ายป้าย New — อัปไฟล์ใหม่ใช้การ์ดอัปโหลดด้านบน
+              </span>
+            </span>
+          </button>
+        ))}
 
       {/*
         แถบติดล่างจอ — โผล่เมื่อมีที่แก้ไว้แล้วยังไม่ได้บันทึก

@@ -78,6 +78,7 @@ export default async function EditPagePage({ params }: { params: Promise<{ id: s
           aiReady={AI_READY}
           aiFormatDefault={aiFormatDefault}
           modeDefault={modeDefault}
+          foldContent={isDocPage || isDocHub}
         />
       </main>
     </>
