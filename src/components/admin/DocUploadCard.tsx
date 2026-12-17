@@ -2,10 +2,10 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ExternalLink, FilePlus2, FileText, Loader2, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, ExternalLink, FilePlus2, FileText, Loader2, Trash2, Upload } from "lucide-react";
 import RichText from "@/components/admin/RichText";
 import { blocksToHtml, htmlToBlocks, type Block } from "@/lib/pageBlocks";
-import { fileOf, nameFromFile, plainText, readShape } from "@/lib/tableFiles";
+import { fileOf, hasBadge, nameFromFile, plainText, readShape, toggleBadge } from "@/lib/tableFiles";
 import { hasFiles, useTableFiles } from "@/components/admin/TableFilesManager";
 
 /**
@@ -106,7 +106,8 @@ export default function DocUploadCard({
 
       {done && !picked && (
         <p className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-green-50 px-3 py-2.5 text-sm text-green-800">
-          <CheckCircle2 className="h-4 w-4" /> เพิ่ม {done.added} ไฟล์ลงหน้า “{done.title}” แล้ว
+          <CheckCircle2 className="h-4 w-4" />
+          {done.added > 0 ? `เพิ่ม ${done.added} ไฟล์ลงหน้า “${done.title}” แล้ว` : `บันทึกหน้า “${done.title}” แล้ว`}
           <a
             href={`https://spsccoop.org/${done.slug}/`}
             target="_blank"
@@ -162,10 +163,22 @@ function UploadPanel({
   const { busy } = api;
 
   const shape = readShape(table.head, table.rows);
-  const added = Math.max(0, table.rows.length - original.rows.length);
-  // แถวใหม่อยู่บนสุดหรือท้ายตาราง แล้วแต่ตารางเดิมเรียงแบบไหน
-  const firstNew = shape.atTop ? 0 : table.rows.length - added;
-  const fresh = table.rows.slice(firstNew, firstNew + added).map((row, i) => ({ row, r: firstNew + i }));
+  /*
+   * แถวใหม่ = แถวที่ไฟล์ไม่มีในตารางเดิม — ไม่เดาจากตำแหน่ง เพราะเรียงลำดับเองได้แล้ว
+   * (ส่วน "จัดลำดับและป้าย New") แถวใหม่จึงอาจไม่ได้อยู่บนสุด/ท้ายสุดอีกต่อไป
+   */
+  const oldFiles = new Set(original.rows.map((row) => fileOf(row[shape.fileCol] ?? "")?.href).filter(Boolean));
+  const fresh = table.rows
+    .map((row, r) => ({ row, r }))
+    .filter(({ row }) => {
+      const href = fileOf(row[shape.fileCol] ?? "")?.href;
+      return !!href && !oldFiles.has(href);
+    });
+  const added = fresh.length;
+  const changed = JSON.stringify(table.rows) !== JSON.stringify(original.rows);
+  const docRows = table.rows
+    .map((row, r) => ({ row, r }))
+    .filter(({ row }) => plainText(row[shape.nameCol] ?? "") || fileOf(row[shape.fileCol] ?? ""));
 
   async function save() {
     setSaving(true);
@@ -279,13 +292,77 @@ function UploadPanel({
         </>
       )}
 
+      {/*
+        จัดลำดับและป้าย New — เจ้าของเว็บขอ 17 ธ.ค. 2569 (ป้ายค้างที่แถว 2 หลังเพิ่มแถวใหม่ขึ้นบนสุด)
+        ป้ายเป็นข้อความในช่องเลขลำดับ ย้ายแถวแล้วป้ายติดไปกับแถว · บันทึกด้วยปุ่มเดียวกับตอนอัปไฟล์
+      */}
+      {docRows.length > 0 && (
+        <>
+          <p className="text-sm font-semibold text-gray-700">
+            {fresh.length > 0 ? "4" : "3"}. จัดลำดับและป้าย New
+            <span className="ml-1.5 text-xs font-normal text-gray-500">ลูกศรย้ายขึ้น/ลง · กด New เพื่อติดหรือเอาป้ายออก</span>
+          </p>
+          <ul className="grid grid-cols-1 divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200">
+            {docRows.map(({ row, r }, i) => {
+              const num = row[shape.numCol] ?? "";
+              const badge = shape.numCol >= 0 && hasBadge(num);
+              const isFresh = fresh.some((f) => f.r === r);
+              return (
+                <li key={`${r}-${fileOf(row[shape.fileCol] ?? "")?.href ?? ""}`} className={`flex min-w-0 items-center gap-2 px-3 py-2 ${isFresh ? "bg-brand-50/60" : ""}`}>
+                  <span className="w-8 shrink-0 text-right text-sm tabular-nums text-gray-500">
+                    {shape.numCol >= 0 ? plainText(num).replace(/^\D+/, "") : `${i + 1}.`}
+                  </span>
+                  {shape.numCol >= 0 && (
+                    <button
+                      type="button"
+                      onClick={() => api.setCell(r, shape.numCol, toggleBadge(num))}
+                      disabled={!!busy || saving}
+                      aria-pressed={badge}
+                      title={badge ? "เอาป้าย New ออก" : "ติดป้าย New"}
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold transition disabled:opacity-40 ${
+                        badge
+                          ? "bg-pink-100 text-pink-700 ring-1 ring-pink-300"
+                          : "border border-dashed border-gray-300 text-gray-400 hover:border-pink-300 hover:text-pink-600"
+                      }`}
+                    >
+                      New
+                    </button>
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-sm text-gray-800">
+                    {plainText(row[shape.nameCol] ?? "") || "(ยังไม่มีชื่อ)"}
+                  </span>
+                  <button
+                    type="button"
+                    title="ย้ายขึ้น"
+                    onClick={() => api.moveRow(r, docRows[i - 1].r)}
+                    disabled={i === 0 || !!busy || saving}
+                    className="shrink-0 rounded-md p-1 text-gray-500 hover:bg-gray-100 disabled:opacity-25"
+                  >
+                    <ChevronUp className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    title="ย้ายลง"
+                    onClick={() => api.moveRow(r, docRows[i + 1].r)}
+                    disabled={i === docRows.length - 1 || !!busy || saving}
+                    className="shrink-0 rounded-md p-1 text-gray-500 hover:bg-gray-100 disabled:opacity-25"
+                  >
+                    <ChevronDown className="h-4 w-4" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+
       {saveError && <p className="text-sm text-red-700">{saveError}</p>}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
         <button
           type="button"
           onClick={() => {
-            if (added === 0 || confirm("ยกเลิก? ไฟล์ที่ใส่ไว้จะไม่ขึ้นเว็บ")) onCancel();
+            if (!changed || confirm("ยกเลิก? ที่เปลี่ยนไว้จะไม่ขึ้นเว็บ")) onCancel();
           }}
           disabled={!!busy || saving}
           className="rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 disabled:opacity-40"
@@ -295,11 +372,11 @@ function UploadPanel({
         <button
           type="button"
           onClick={save}
-          disabled={added === 0 || !!busy || saving || fresh.some(({ row }) => !plainText(row[shape.nameCol] ?? ""))}
+          disabled={!changed || !!busy || saving || fresh.some(({ row }) => !plainText(row[shape.nameCol] ?? ""))}
           className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-40"
         >
           {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-          บันทึกขึ้นเว็บ{added > 0 ? ` (${added} ไฟล์)` : ""}
+          บันทึกขึ้นเว็บ{added > 0 ? ` (เพิ่ม ${added} ไฟล์)` : ""}
         </button>
       </div>
     </div>
