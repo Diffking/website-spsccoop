@@ -285,6 +285,14 @@ export function insertRow(rows: string[][], fresh: string[], atTop: boolean, num
   return next;
 }
 
+/** ช่องเลขลำดับนี้ติดป้าย (เช่น New) อยู่ไหม */
+export const hasBadge = (cell: string) => BADGE.test(cell);
+
+/** เปิด/ปิดป้าย New ของช่องเลขลำดับ — ปุ่มในการ์ดอัปโหลดเอกสาร (เจ้าของเว็บขอ 17 ธ.ค. 2569) */
+export function toggleBadge(cell: string): string {
+  return BADGE.test(cell) ? cell.replace(BADGE, "") : `<span class="badge pink">New</span> ${cell.trimStart()}`;
+}
+
 /** เรียงเลขลำดับใหม่ 1, 2, 3 … — ป้ายข้างหน้า (เช่น New) คงไว้ · แถวที่ไม่มีเลขข้ามไป */
 export function renumber(rows: string[][], numCol: number): string[][] {
   if (numCol < 0) return rows;
