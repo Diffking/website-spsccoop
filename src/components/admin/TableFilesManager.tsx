@@ -22,6 +22,7 @@ import {
   fileOf,
   guessName,
   iconFor,
+  insertRow,
   nameExamples,
   nameFromFile,
   nameFromIsoDate,
@@ -153,7 +154,7 @@ export function useTableFiles(block: TableBlock, folder: string, onChange: (next
         const fresh = Array.from({ length: cols }, (_, k) =>
           k === s.fileCol ? icon : k === s.nameCol ? name : k === s.numCol ? "0." : "",
         );
-        return s.atTop ? [fresh, ...rows] : [...rows, fresh];
+        return insertRow(rows, fresh, s.atTop, s.numCol);
       });
       mark(name);
     }
