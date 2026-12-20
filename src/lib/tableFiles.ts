@@ -134,7 +134,13 @@ export function readShape(head: string[], rows: string[][]): TableShape {
 
   // เทียบแถวแรกที่มีวันที่กับแถวสุดท้ายที่มีวันที่ — เก่าอยู่บน = ต่อท้าย · ไม่รู้ = ขึ้นบนสุด
   const asc = dated.length >= 2 && dayValue(dated[0].date) < dayValue(dated[dated.length - 1].date);
-  const latest = dated.length === 0 ? null : asc ? dated[dated.length - 1] : dated[0];
+  /*
+   * ลอกชื่อจากแถวล่าสุดได้เฉพาะ "ตารางรายงวด" — แถวส่วนใหญ่มีวันที่ในชื่อ (เช่น รายการย่อแสดงสินทรัพย์)
+   * ตารางระเบียบ/แบบฟอร์มที่บังเอิญมีวันที่แค่บางแถว ("เริ่มใช้ 19 ม.ค.2569") ห้ามนับ ไม่งั้นไฟล์ใหม่
+   * ได้ชื่อของระเบียบฉบับเก่าเปลี่ยนแค่วันที่ (เจอ 20 ธ.ค. 2569 หน้าเอกสารสวัสดิการ · ระเบียบส่งหุ้นรายเดือน)
+   */
+  const series = dated.length >= 2 && dated.length * 2 >= filled.length;
+  const latest = !series ? null : asc ? dated[dated.length - 1] : dated[0];
 
   return { numCol, nameCol, fileCol, icon, atTop: !asc, latest };
 }
