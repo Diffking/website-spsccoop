@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useCanDelete } from "@/components/admin/AdminCaps";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, CloudDownload, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import PublishDelayNote from "./PublishDelayNote";
@@ -86,6 +87,7 @@ function Row({
 }
 
 export default function CalendarImport({ from }: { from: string }) {
+  const canDel = useCanDelete();
   const router = useRouter();
   const [busy, setBusy] = useState<null | "load" | "save">(null);
   const [error, setError] = useState("");
@@ -282,7 +284,7 @@ export default function CalendarImport({ from }: { from: string }) {
             </div>
           )}
 
-          {extra.length > 0 && (
+          {extra.length > 0 && canDel && (
             <div className="rounded-xl bg-red-50/60 p-2">
               <p className="px-2 pb-1 text-xs font-semibold text-red-800">
                 มีในเว็บ แต่ระบบสำนักงานไม่มี — ติ๊กอันที่จะลบทิ้ง

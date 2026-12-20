@@ -299,13 +299,40 @@ export function toggleBadge(cell: string): string {
   return BADGE.test(cell) ? cell.replace(BADGE, "") : `<span class="badge pink">New</span> ${cell.trimStart()}`;
 }
 
-/** เรียงเลขลำดับใหม่ 1, 2, 3 … — ป้ายข้างหน้า (เช่น New) คงไว้ · แถวที่ไม่มีเลขข้ามไป */
+/**
+ * แถวที่ "ซ่อนอยู่" — คนที่ลบไม่ได้ (ไม่ใช่ผู้ดูแลระบบ) ใช้ซ่อนแทนลบ แล้วผู้ดูแลระบบมาลบทีหลัง
+ * (เจ้าของเว็บสั่ง 20 ธ.ค. 2569) · ป้ายฝังอยู่ในช่องแรกของแถว แบบเดียวกับป้าย New
+ * จึงรอดทั้งตัวแก้ไข (ตารางเก็บแถวเป็น string[][] ไม่มีที่ใส่ class ให้ <tr>) และตัวกรองตอนบันทึก
+ * · หน้าเว็บสาธารณะตัดแถวนี้ทิ้งทั้งแถวที่เซิร์ฟเวอร์ (`stripHiddenRows`) ไม่ได้ซ่อนด้วย CSS
+ */
+const HIDDEN = /<span\b[^>]*class="[^"]*\brow-hidden\b[^"]*"[^>]*>[\s\S]*?<\/span>\s*/i;
+
+export const isRowHidden = (row: string[]) => row.some((c) => HIDDEN.test(c));
+
+/** ซ่อน/เลิกซ่อนแถว — ป้ายไปอยู่หน้าช่องแรก */
+export function toggleHidden(row: string[]): string[] {
+  if (isRowHidden(row)) return row.map((c) => c.replace(HIDDEN, ""));
+  return row.map((c, i) => (i === 0 ? `<span class="row-hidden">ซ่อนอยู่</span> ${c.trimStart()}` : c));
+}
+
+/** ตัดแถวที่ซ่อนอยู่ออกจาก HTML ทั้งหน้า — ใช้ตอนแสดงผลหน้าเว็บสาธารณะ */
+export function stripHiddenRows(html: string): string {
+  if (!html.includes("row-hidden")) return html;
+  return html.replace(/<tr\b[^>]*>((?:(?!<\/tr>)[\s\S])*?)<\/tr>\s*/gi, (whole, inner: string) =>
+    HIDDEN.test(inner) ? "" : whole,
+  );
+}
+
+/**
+ * เรียงเลขลำดับใหม่ 1, 2, 3 … — ป้ายข้างหน้า (เช่น New) คงไว้ · แถวที่ไม่มีเลขข้ามไป
+ * · แถวที่ซ่อนอยู่ไม่นับและคงเลขเดิมไว้ หน้าเว็บที่ตัดแถวนั้นทิ้งจึงได้เลขต่อเนื่องพอดี
+ */
 export function renumber(rows: string[][], numCol: number): string[][] {
   if (numCol < 0) return rows;
   let n = 0;
   return rows.map((r) => {
     const cell = r[numCol] ?? "";
-    if (!NUMBER_AT_END.test(plainText(cell))) return r;
+    if (isRowHidden(r) || !NUMBER_AT_END.test(plainText(cell))) return r;
     n += 1;
     const next = cell.replace(NUMBER_AT_END, (_, __, dot: string, space: string) => `${n}${dot}${space}`);
     return r.map((c, i) => (i === numCol ? next : c));

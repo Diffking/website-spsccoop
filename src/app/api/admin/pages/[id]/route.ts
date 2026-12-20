@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireWritePage, toSlug } from "@/lib/apiAuth";
+import { denyDelete, requireWritePage, toSlug } from "@/lib/apiAuth";
 import { canPage } from "@/lib/permissions";
 import { cleanPageFolder, pageFolder } from "@/lib/assetFolders";
 import { repairStructure } from "@/lib/htmlStructure";
@@ -126,6 +126,8 @@ export async function DELETE(_request: Request, { params }: Params) {
 
   const auth = await requireWritePage(existing);
   if (auth instanceof NextResponse) return auth;
+  const noDelete = denyDelete(auth.user);
+  if (noDelete) return noDelete;
 
   await db.page.deleteMany({ where: { id } });
   // สมาชิกจะได้เห็นของใหม่ทันที ไม่ต้องรอสำเนาบนโฮสต์หมดอายุ

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireWrite } from "@/lib/apiAuth";
+import { denyDelete, requireWrite } from "@/lib/apiAuth";
 import { db } from "@/lib/db";
 import { parseThaiDate } from "@/app/api/admin/holidays/route";
 import { readAlbumBody } from "@/lib/galleryInput";
@@ -30,6 +30,8 @@ export async function PATCH(request: Request, { params }: Params) {
 export async function DELETE(_request: Request, { params }: Params) {
   const auth = await requireWrite("gallery");
   if (auth instanceof NextResponse) return auth;
+  const noDelete = denyDelete(auth.user);
+  if (noDelete) return noDelete;
 
   const { id } = await params;
   await db.galleryAlbum.deleteMany({ where: { id } });

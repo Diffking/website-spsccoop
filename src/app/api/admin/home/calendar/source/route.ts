@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireUser, requireWrite } from "@/lib/apiAuth";
+import { denyDelete, requireUser, requireWrite } from "@/lib/apiAuth";
 import { canArea } from "@/lib/permissions";
 import { officerSourceLabel } from "@/lib/officerEvents";
 import { applyEventSync, previewEventSync } from "@/lib/officerEventSync";
@@ -48,6 +48,12 @@ export async function POST(request: Request) {
     updateIds?: unknown;
     removeIds?: unknown;
   };
+
+  // ลบกิจกรรมที่ไม่มีในระบบสำนักงาน = การลบ → เฉพาะ ADMIN (20 ธ.ค. 2569) · เพิ่ม/ทับ ทำได้ตามสิทธิ์เดิม
+  if (ids(body.removeIds).length > 0) {
+    const noDelete = denyDelete(auth.user);
+    if (noDelete) return noDelete;
+  }
 
   const result = await applyEventSync({
     addKeys: ids(body.addKeys),

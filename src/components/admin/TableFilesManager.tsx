@@ -12,6 +12,8 @@ import {
   RefreshCw,
   Sparkles,
   Trash2,
+  Eye,
+  EyeOff,
   X,
 } from "lucide-react";
 import RichText from "@/components/admin/RichText";
@@ -32,7 +34,10 @@ import {
   renumber,
   sortFiles,
   swapDate,
+  isRowHidden,
+  toggleHidden,
 } from "@/lib/tableFiles";
+import { useCanDelete } from "@/components/admin/AdminCaps";
 
 /**
  * จัดการไฟล์ในตารางดาวน์โหลดของ EditUI — ทำงานแบบเดียวกับหน้าอัปเดตประกาศ
@@ -236,7 +241,10 @@ export function useTableFiles(block: TableBlock, folder: string, onChange: (next
   const setCell = (row: number, col: number, html: string) =>
     apply((rows) => rows.map((r, n) => (n === row ? r.map((c, k) => (k === col ? html : c)) : r)), false);
 
-  return { busy, error, notice, guessed, addFiles, replaceFile, moveRow, removeRow, setCell };
+  /** ซ่อน/เลิกซ่อนแถว — ทางของคนที่ลบไม่ได้ (เลขลำดับเรียงใหม่โดยไม่นับแถวที่ซ่อน) */
+  const toggleHide = (at: number) => apply((rows) => rows.map((r, n) => (n === at ? toggleHidden(r) : r)));
+
+  return { busy, error, notice, guessed, addFiles, replaceFile, moveRow, removeRow, setCell, toggleHide };
 }
 
 export type TableFiles = ReturnType<typeof useTableFiles>;
@@ -254,6 +262,7 @@ export default function TableFilesManager({
   api: TableFiles;
   onClose: () => void;
 }) {
+  const canDel = useCanDelete();
   const [over, setOver] = useState<number | null>(null);
   const cols = Math.max(block.head.length, ...block.rows.map((r) => r.length), 1);
   const rows = block.rows.map((r) => Array.from({ length: cols }, (_, i) => r[i] ?? ""));
@@ -359,12 +368,13 @@ export default function TableFilesManager({
               const file = fileOf(row[shape.fileCol] ?? "");
               const name = row[shape.nameCol] ?? "";
               const guess = api.guessed.has(plainText(name));
+              const hidden = isRowHidden(row);
               return (
                 <li
                   key={r}
                   {...dropHandlers(r)}
                   className={`min-w-0 rounded-xl border p-3 transition ${
-                    over === r ? "border-brand-500 bg-brand-50" : "border-gray-200 bg-white"
+                    over === r ? "border-brand-500 bg-brand-50" : hidden ? "border-dashed border-gray-300 bg-gray-50 opacity-70" : "border-gray-200 bg-white"
                   }`}
                 >
                   <div className="flex items-start gap-3">
@@ -443,13 +453,25 @@ export default function TableFilesManager({
                       </button>
                       <button
                         type="button"
-                        title="ลบแถวนี้"
+                        title={hidden ? "เลิกซ่อน — แสดงบนหน้าเว็บอีกครั้ง" : "ซ่อนแถวนี้จากหน้าเว็บ"}
+                        aria-pressed={hidden}
                         disabled={!!busy}
-                        onClick={() => api.removeRow(r)}
-                        className="rounded-md p-1 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                        onClick={() => api.toggleHide(r)}
+                        className={`rounded-md p-1 hover:bg-gray-100 disabled:opacity-30 ${hidden ? "text-amber-600" : "text-gray-500"}`}
                       >
-                        <Trash2 className="h-4 w-4" />
+                        {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
+                      {canDel && (
+                        <button
+                          type="button"
+                          title="ลบแถวนี้"
+                          disabled={!!busy}
+                          onClick={() => api.removeRow(r)}
+                          className="rounded-md p-1 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </li>

@@ -23,6 +23,7 @@ import { groupDeposits, groupLoans } from "@/lib/rateGroups";
 import { getRates } from "@/lib/settings";
 import { Wrench } from "lucide-react";
 import { UPDATING_DEFAULT_NOTE } from "@/lib/pageUpdating";
+import { stripHiddenRows } from "@/lib/tableFiles";
 
 /**
  * หน้าเนื้อหาทั่วไป — ประวัติความเป็นมา วิสัยทัศน์ ระเบียบ ฯลฯ
@@ -123,7 +124,8 @@ export default async function ContentPage({ params }: Params) {
   const rates = wantsDeposit || wantsLoan ? await getRates() : null;
   // ตารางรถตู้ออกหน่วย — อ่านฐานเฉพาะหน้าที่มีหมุด (ดู src/lib/liveVan.ts)
   const vanRows = page.body.includes(LIVE_VAN_SCHEDULE) ? await getVanSchedule() : null;
-  const repaired = repairStructure(localAssetsInHtml(page.body));
+  // แถวตารางที่เจ้าหน้าที่กด "ซ่อน" ไว้รอผู้ดูแลระบบลบ — ตัดทิ้งก่อนทุกอย่าง (ดู tableFiles.ts)
+  const repaired = repairStructure(localAssetsInHtml(stripHiddenRows(page.body)));
   const html = vanRows ? fillVanSchedule(repaired, vanRows) : repaired;
   const split = splitAtRates(html, wantsDeposit ? LIVE_DEPOSIT_RATES : LIVE_LOAN_RATES);
   /*

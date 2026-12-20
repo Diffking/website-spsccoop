@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireWrite } from "@/lib/apiAuth";
+import { denyDelete, requireWrite } from "@/lib/apiAuth";
 import { db } from "@/lib/db";
 import { parseThaiDate } from "../route";
 import { purgeEverySite } from "@/lib/mirrorPurge";
@@ -49,6 +49,8 @@ export async function PATCH(request: Request, { params }: Params) {
 export async function DELETE(_request: Request, { params }: Params) {
   const auth = await requireWrite("holidays");
   if (auth instanceof NextResponse) return auth;
+  const noDelete = denyDelete(auth.user);
+  if (noDelete) return noDelete;
 
   const { id } = await params;
   await db.holiday.deleteMany({ where: { id } });

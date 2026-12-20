@@ -1,5 +1,6 @@
 "use client";
 
+import { useCanDelete } from "@/components/admin/AdminCaps";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Eye, EyeOff, Loader2 } from "lucide-react";
@@ -7,6 +8,7 @@ import { Plus, Trash2, Eye, EyeOff, Loader2 } from "lucide-react";
 export type TickerRow = { id: string; text: string; published: boolean };
 
 export default function TickerManager({ items }: { items: TickerRow[] }) {
+  const canDel = useCanDelete();
   const router = useRouter();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState("");
@@ -87,13 +89,15 @@ export default function TickerManager({ items }: { items: TickerRow[] }) {
             >
               {item.published ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
             </button>
-            <button
-              onClick={() => remove(item)}
-              disabled={busy === item.id}
-              className="shrink-0 rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
+            {canDel && (
+              <button
+                onClick={() => remove(item)}
+                disabled={busy === item.id}
+                className="shrink-0 rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
           </li>
         ))}
       </ul>

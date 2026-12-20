@@ -26,6 +26,8 @@ export const ALLOWED_CLASSES = new Set([
   // ebook-name = ชื่อไฟล์บนการ์ด PDF ที่แถบเครื่องมือเป็นคนใส่ให้เอง
   // ลืมใส่ไว้ตั้งแต่แรก ผลคือถ้า AI จัดรูปแบบหน้าที่มีการ์ด PDF ชื่อไฟล์จะกลายเป็นข้อความเปล่า
   "tabs", "tab", "ebook", "ebook-name", "pdf-icon", "pdf-icon-read", "read", "badge",
+  // row-hidden = ป้าย "ซ่อนอยู่" ของแถวตาราง (ดู stripHiddenRows ใน tableFiles.ts) · ลืมใส่ = ซ่อนแล้วแถวกลับมาเองตอนบันทึก
+  "row-hidden",
   // ขนาดไอคอน PDF
   "size-40", "size-50", "size-64", "size-80",
   // การ์ดลิงก์แบบตาราง (ดู .cards ใน globals.css)

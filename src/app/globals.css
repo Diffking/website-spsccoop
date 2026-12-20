@@ -574,6 +574,16 @@ body {
 .prose-page .badge.purple { background: #f1e9fd; color: #5b21b6; }
 .prose-page .badge.teal   { background: #e2f6f8; color: #0e6f7d; }
 
+/* แถวตารางที่ "ซ่อนอยู่" (รอผู้ดูแลระบบลบ — ดู stripHiddenRows ใน tableFiles.ts)
+   หน้าเว็บสาธารณะตัดแถวทิ้งที่เซิร์ฟเวอร์แล้ว กฎนี้เป็นด่านสำรอง · ในตัวแก้ไขโชว์ป้ายเทาและทำทั้งแถวให้จาง */
+.prose-page:not(.prose-edit) tr:has(.row-hidden) { display: none; }
+.prose-page .row-hidden {
+  display: inline-block; padding: .05rem .5rem; margin-right: .25rem;
+  border-radius: 999px; font-size: .75em; font-weight: 600; line-height: 1.6;
+  background: #f3f4f6; color: #6b7280; border: 1px dashed #d1d5db;
+}
+.prose-edit tr:has(.row-hidden) > td { opacity: .5; }
+
 /* สีปุ่มเลือกป้ายในแถบเครื่องมือหลังบ้าน — ให้เห็นสีจริงก่อนกด ไม่ต้องเดาจากชื่อ */
 .badge-swatch-blue   { background: #eaf4fc; color: #0f5390; --tw-ring-color: #cfe6f8; }
 .badge-swatch-green  { background: #e6f7f3; color: #0f8a72; --tw-ring-color: #bfe9df; }

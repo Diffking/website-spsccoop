@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import ThaiDatePicker from "@/components/admin/ThaiDatePicker";
+import { useCanDelete } from "@/components/admin/AdminCaps";
 import SurveyItemCard, { type Locks } from "@/components/admin/SurveyItemCard";
 import SurveyQr from "@/components/admin/SurveyQr";
 import { STATUS_TONE } from "@/components/admin/SurveysList";
@@ -138,6 +139,7 @@ function WhenField({
 }
 
 export default function SurveyEditor(props: SurveyEditorProps) {
+  const canDel = useCanDelete();
   const router = useRouter();
   const [title, setTitle] = useState(props.title);
   const [description, setDescription] = useState(props.description);
@@ -448,7 +450,7 @@ export default function SurveyEditor(props: SurveyEditorProps) {
               กลับเป็นร่าง
             </button>
           )}
-          {props.responses === 0 && (
+          {props.responses === 0 && canDel && (
             <button
               onClick={remove}
               disabled={busy !== null}

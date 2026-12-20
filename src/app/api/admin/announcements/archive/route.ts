@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireWrite } from "@/lib/apiAuth";
+import { denyDelete, requireWrite } from "@/lib/apiAuth";
 import { db } from "@/lib/db";
 
 /**
@@ -20,6 +20,12 @@ export async function POST(request: Request) {
   if (auth instanceof NextResponse) return auth;
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+
+  // ลบในคลังได้เฉพาะ ADMIN (20 ธ.ค. 2569) — จัดเก็บ/ย้ายกลับ ทำได้ตามสิทธิ์เดิม
+  if (body.action === "delete" || body.action === "deleteYear") {
+    const noDelete = denyDelete(auth.user);
+    if (noDelete) return noDelete;
+  }
 
   if (body.action === "restore") {
     const id = typeof body.id === "string" ? body.id : "";

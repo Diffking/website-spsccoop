@@ -1,5 +1,6 @@
 "use client";
 
+import { useCanDelete } from "@/components/admin/AdminCaps";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, Eye, EyeOff, ImagePlus, Pencil, Trash2, X } from "lucide-react";
@@ -63,6 +64,7 @@ const input =
  * ฟอร์มเดียวใช้ทั้งเพิ่มใหม่และแก้ของเดิม (กดดินสอที่รายการแล้วฟอร์มเปลี่ยนเป็นโหมดแก้)
  */
 export default function GalleryManager({ items }: { items: GalleryAlbumView[] }) {
+  const canDel = useCanDelete();
   const router = useRouter();
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [editing, setEditing] = useState<string | null>(null);
@@ -391,15 +393,17 @@ export default function GalleryManager({ items }: { items: GalleryAlbumView[] })
                   >
                     <Pencil className="h-4 w-4" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void remove(a)}
-                    aria-label="ลบ"
-                    title="ลบ"
-                    className="grid h-11 w-11 place-items-center rounded-full text-red-500 hover:bg-red-50"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  {canDel && (
+                    <button
+                      type="button"
+                      onClick={() => void remove(a)}
+                      aria-label="ลบ"
+                      title="ลบ"
+                      className="grid h-11 w-11 place-items-center rounded-full text-red-500 hover:bg-red-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

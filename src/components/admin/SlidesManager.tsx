@@ -1,5 +1,6 @@
 "use client";
 
+import { useCanDelete } from "@/components/admin/AdminCaps";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -137,6 +138,7 @@ export default function SlidesManager({
   aiReady: boolean;
   docs?: DocLink[];
 }) {
+  const canDel = useCanDelete();
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -571,18 +573,20 @@ export default function SlidesManager({
           >
             <Settings2 className="h-3.5 w-3.5" />
           </button>
-          <button
-            type="button"
-            title="ลบสไลด์นี้"
-            disabled={busy !== null}
-            onClick={() => {
-              if (confirm(`ลบสไลด์ “${slide.title}” ถาวร?`))
-                void row(slide.id, { method: "DELETE" });
-            }}
-            className="rounded p-1 transition hover:bg-red-500 hover:text-white"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          {canDel && (
+            <button
+              type="button"
+              title="ลบสไลด์นี้"
+              disabled={busy !== null}
+              onClick={() => {
+                if (confirm(`ลบสไลด์ “${slide.title}” ถาวร?`))
+                  void row(slide.id, { method: "DELETE" });
+              }}
+              className="rounded p-1 transition hover:bg-red-500 hover:text-white"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
         {openId === slide.id && (

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { currentView, type SessionUser } from "@/lib/auth";
-import { canArea, canPage, type Actor, type AreaKey } from "@/lib/permissions";
+import { canArea, canDelete, canPage, type Actor, type AreaKey } from "@/lib/permissions";
 
 /**
  * ตัวช่วยสำหรับ API หลังบ้าน — เรียกต้นฟังก์ชันทุก route
@@ -50,6 +50,18 @@ export async function requireWrite(
     return NextResponse.json({ error: NO_RIGHT }, { status: 403 });
   }
   return { user: view.user };
+}
+
+/**
+ * ด่านการลบ — เรียกต่อจาก requireWrite/requireWritePage ในทุก route ที่ลบของ
+ * ไม่ใช่ ADMIN = 403 พร้อมบอกให้ปิดการเผยแพร่แทน (เจ้าของเว็บสั่ง 20 ธ.ค. 2569)
+ */
+export function denyDelete(user: Pick<Actor, "role">): NextResponse | null {
+  if (canDelete(user)) return null;
+  return NextResponse.json(
+    { error: "ลบได้เฉพาะผู้ดูแลระบบ — ให้ปิดการเผยแพร่แทน ผู้ดูแลระบบจะเห็นในรายการรอลบแล้วลบให้" },
+    { status: 403 },
+  );
 }
 
 /** เหมือน requireWrite แต่เช็คสิทธิ์จากหมวดของหน้าเนื้อหาที่กำลังจะแก้ */

@@ -1,5 +1,6 @@
 "use client";
 
+import { useCanDelete } from "@/components/admin/AdminCaps";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
@@ -116,6 +117,7 @@ export default function HomeItemsManager({
   /** แบ่งกลุ่มตามประเภท (ใช้กับ "บริการของเรา") */
   grouped?: boolean;
 }) {
+  const canDel = useCanDelete();
   const labelOf = (field: Field) => fieldLabels?.[field] ?? FIELD_META[field].label;
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -505,16 +507,18 @@ export default function HomeItemsManager({
                     >
                       {item.published ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                     </button>
-                    <button
-                      onClick={() =>
-                        call(`/api/admin/home-items/${item.id}/`, { method: "DELETE" })
-                      }
-                      disabled={busy}
-                      title="ลบ"
-                      className="shrink-0 rounded-lg p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-500 disabled:opacity-50"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {canDel && (
+                      <button
+                        onClick={() =>
+                          call(`/api/admin/home-items/${item.id}/`, { method: "DELETE" })
+                        }
+                        disabled={busy}
+                        title="ลบ"
+                        className="shrink-0 rounded-lg p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-500 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
 
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">
