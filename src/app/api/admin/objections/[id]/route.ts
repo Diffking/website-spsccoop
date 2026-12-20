@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
-import { requireWrite } from "@/lib/apiAuth";
+import { denyDelete, requireWrite } from "@/lib/apiAuth";
 import { db } from "@/lib/db";
 import { dayEnd, dayStart, readAgendas } from "@/lib/objection";
 
@@ -48,6 +48,8 @@ export async function PATCH(request: Request, { params }: Params) {
 export async function DELETE(_request: Request, { params }: Params) {
   const auth = await requireWrite("objections");
   if (auth instanceof NextResponse) return auth;
+  const noDelete = denyDelete(auth.user);
+  if (noDelete) return noDelete;
 
   const { id } = await params;
   const count = await db.objection.count({ where: { roundId: id } });

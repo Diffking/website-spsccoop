@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { currentView } from "@/lib/auth";
 import Sidebar from "@/components/admin/Sidebar";
 import ViewAsBar from "@/components/admin/ViewAsBar";
+import { AdminCapsProvider } from "@/components/admin/AdminCaps";
+import { canDelete } from "@/lib/permissions";
 import LineNudge from "@/components/admin/LineNudge";
 import VulnBanner from "@/components/admin/VulnBanner";
 import { vulnAlert } from "@/lib/vulnScan";
@@ -89,7 +91,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
          *
          * ตัวกันจริงอยู่ที่ requireWrite() ฝั่ง API — ตรงนี้แค่ทำให้เห็นชัดว่าแตะไม่ได้
          */}
-        <div className={viewing ? "view-only" : undefined}>{children}</div>
+        <div className={viewing ? "view-only" : undefined}>
+          <AdminCapsProvider canDelete={canDelete(user)}>{children}</AdminCapsProvider>
+        </div>
       </div>
     </div>
   );

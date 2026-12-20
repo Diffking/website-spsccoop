@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireWrite } from "@/lib/apiAuth";
+import { denyDelete, requireWrite } from "@/lib/apiAuth";
 import { isKind, type Kind } from "@/lib/announcementKinds";
 import { purgeEverySite } from "@/lib/mirrorPurge";
 
@@ -65,6 +65,8 @@ export async function PATCH(request: Request, { params }: Params) {
 export async function DELETE(_request: Request, { params }: Params) {
   const auth = await requireWrite("home.announcements");
   if (auth instanceof NextResponse) return auth;
+  const noDelete = denyDelete(auth.user);
+  if (noDelete) return noDelete;
 
   const { id } = await params;
   await db.announcement.deleteMany({ where: { id } });

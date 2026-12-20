@@ -23,6 +23,8 @@ import {
   Table2,
   Trash2,
   UserSquare2,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import RichText from "@/components/admin/RichText";
 import { uploadWithProgress } from "@/lib/uploadClient";
@@ -39,7 +41,8 @@ import {
   emptyBlock,
   htmlToBlocks,
 } from "@/lib/pageBlocks";
-import { plainText, readShape } from "@/lib/tableFiles";
+import { isRowHidden, plainText, readShape } from "@/lib/tableFiles";
+import { useCanDelete } from "@/components/admin/AdminCaps";
 import TableFilesManager, { hasFiles, useTableFiles } from "@/components/admin/TableFilesManager";
 
 /**
@@ -1020,6 +1023,7 @@ function TableView({
    * `drop` บอกว่ากำลังลากผ่านตรงไหน ไว้ทำกรอบฟ้า (-1 = ทั้งตาราง)
    */
   const files = useTableFiles(block, folder, onChange);
+  const canDel = useCanDelete();
   const { busy, error, notice, guessed } = files;
   const [drop, setDrop] = useState<number | null>(null);
   const [hover, setHover] = useState<{ row: number; top: number } | null>(null);
@@ -1147,9 +1151,18 @@ function TableView({
             <button type="button" title="เลื่อนแถวนี้ลง" onClick={() => { files.moveRow(hover.row, hover.row + 1); setHover(null); }}>
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
-            <button type="button" title="ลบแถวนี้" onClick={() => { files.removeRow(hover.row); setHover(null); }}>
-              <Trash2 className="h-3.5 w-3.5" />
+            <button
+              type="button"
+              title={isRowHidden(block.rows[hover.row] ?? []) ? "เลิกซ่อนแถวนี้" : "ซ่อนแถวนี้จากหน้าเว็บ"}
+              onClick={() => { files.toggleHide(hover.row); setHover(null); }}
+            >
+              {isRowHidden(block.rows[hover.row] ?? []) ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
             </button>
+            {canDel && (
+              <button type="button" title="ลบแถวนี้" onClick={() => { files.removeRow(hover.row); setHover(null); }}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
           </span>
         )}
 
@@ -1221,7 +1234,7 @@ function TableView({
           >
             ＋ เพิ่มคอลัมน์ (ช่องขวา)
           </button>
-          {block.rows.length > 1 && (
+          {block.rows.length > 1 && (canDel || !plainText(block.rows[block.rows.length - 1].join("")) && !block.rows[block.rows.length - 1].join("").includes("<a")) && (
             <button type="button" onClick={() => onChange({ ...block, rows: block.rows.slice(0, -1) })}>
               ลบแถวล่างสุด
             </button>

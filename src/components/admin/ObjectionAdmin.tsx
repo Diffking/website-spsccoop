@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Download, ExternalLink, Plus, Printer, Save, Trash2 } from "lucide-react";
 import ThaiDatePicker from "@/components/admin/ThaiDatePicker";
+import { useCanDelete } from "@/components/admin/AdminCaps";
 import {
   STATUS_LABEL,
   agendaLabel,
@@ -136,6 +137,7 @@ export function ObjectionRoundEditor({
   rows: ObjectionRow[];
 }) {
   const router = useRouter();
+  const canDel = useCanDelete();
   const [title, setTitle] = useState(round.title);
   const [opens, setOpens] = useState(dateValue(round.opensAt));
   const [closes, setCloses] = useState(dateValue(round.closesAt));
@@ -285,7 +287,7 @@ export function ObjectionRoundEditor({
                     </p>
                     <p className="text-xs text-gray-400">ส่งเมื่อ {thaiDateTime(r.createdAt)}</p>
                   </div>
-                  <button
+                  {canDel && <button
                     type="button"
                     onClick={() => void remove(r)}
                     aria-label="ลบคำทักท้วงนี้"
@@ -293,7 +295,7 @@ export function ObjectionRoundEditor({
                     className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-red-500 hover:bg-red-50"
                   >
                     <Trash2 className="h-4 w-4" />
-                  </button>
+                  </button>}
                 </div>
                 <ul className="mt-2 space-y-2">
                   {r.items
@@ -313,7 +315,7 @@ export function ObjectionRoundEditor({
         )}
       </section>
 
-      {rows.length === 0 && (
+      {rows.length === 0 && canDel && (
         <button type="button" onClick={() => void removeRound()} className="text-sm text-red-600 hover:underline">
           ลบรอบนี้
         </button>

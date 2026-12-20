@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Server } from "lucide-react";
 import { currentUser } from "@/lib/auth";
-import { canAnyPage, canArea, filterPages, hasFullAccess } from "@/lib/permissions";
+import { canAnyPage, canArea, canDelete, filterPages, hasFullAccess } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { getBackupStatus } from "@/lib/backups";
 import {
@@ -91,6 +91,44 @@ export default async function AdminPage() {
     if (pending) tasks.push({ label: `คำตอบแบบประเมินรอตรวจกับทะเบียน ${pending} รายการ`, href: "/admin/surveys/", tone: "info" });
     if (sync.configured && sync.count > 0 && sync.stale) {
       tasks.push({ label: "ทะเบียนสมาชิกไม่ได้อัปเดตเกิน 3 วัน", href: "/admin/surveys/", tone: "warn" });
+    }
+  }
+  /*
+   * รายการรอลบ — ลบได้เฉพาะผู้ดูแลระบบ (เจ้าของเว็บสั่ง 20 ธ.ค. 2569) คนอื่นปิดการเผยแพร่/ซ่อนแถวแทน
+   * แล้วผู้ดูแลระบบมาเห็นตรงนี้ · ปิดเผยแพร่ไม่ได้แปลว่าต้องลบเสมอ (บางอย่างพักไว้ใช้อีก) จึงเป็นแค่ข้อมูล ไม่ขึ้นสีเหลือง
+   */
+  if (canDelete(user)) {
+    const off = { where: { published: false } };
+    const HOME_ITEM_PAGE: Record<string, string> = {
+      committees: "/admin/home/committees/",
+      officers: "/admin/home/officers/",
+      services: "/admin/home/services/",
+      recommends: "/admin/home/member/",
+      memberFeatures: "/admin/home/member/",
+      memberLinks: "/admin/home/member/",
+    };
+    const [ann, slides, ticker, events, hols, albums, homeItems, hiddenRows] = await Promise.all([
+      db.announcement.count(off),
+      db.slide.count(off),
+      db.newsTicker.count(off),
+      db.calendarEvent.count(off),
+      db.holiday.count(off),
+      db.galleryAlbum.count(off),
+      db.homeItem.groupBy({ by: ["section"], where: { published: false }, _count: true }),
+      db.page.findMany({ where: { body: { contains: "row-hidden" } }, select: { id: true, title: true }, orderBy: { title: "asc" } }),
+    ]);
+    const wait = (n: number, what: string, href: string) => {
+      if (n) tasks.push({ label: `รอลบ? ${what}ที่ปิดเผยแพร่อยู่ ${n} รายการ`, href, tone: "info" });
+    };
+    wait(ann, "ประกาศ / จดหมายข่าว", "/admin/home/announcements/");
+    wait(slides, "สไลด์แบนเนอร์", "/admin/home/slides/");
+    wait(ticker, "ข่าววิ่ง", "/admin/home/ticker/");
+    wait(events, "กิจกรรมปฏิทิน", "/admin/home/calendar/");
+    wait(hols, "วันหยุด", "/admin/holidays/");
+    wait(albums, "อัลบั้มภาพกิจกรรม", "/admin/gallery/");
+    for (const g of homeItems) wait(g._count, "รายการหน้าแรก", HOME_ITEM_PAGE[g.section] ?? "/admin/home/");
+    for (const p of hiddenRows) {
+      tasks.push({ label: `รอลบ? แถวที่ซ่อนอยู่ในหน้า “${p.title}”`, href: `/admin/pages/${p.id}/`, tone: "info" });
     }
   }
   if (user.role === "ADMIN") {

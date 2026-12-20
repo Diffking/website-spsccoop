@@ -2,10 +2,10 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ChevronDown, ChevronUp, ExternalLink, FilePlus2, FileText, Loader2, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Eye, EyeOff, FilePlus2, FileText, Loader2, Trash2, Upload } from "lucide-react";
 import RichText from "@/components/admin/RichText";
 import { blocksToHtml, htmlToBlocks, type Block } from "@/lib/pageBlocks";
-import { fileOf, hasBadge, nameFromFile, plainText, readShape, toggleBadge } from "@/lib/tableFiles";
+import { fileOf, hasBadge, isRowHidden, nameFromFile, plainText, readShape, toggleBadge } from "@/lib/tableFiles";
 import { hasFiles, useTableFiles } from "@/components/admin/TableFilesManager";
 
 /**
@@ -314,15 +314,16 @@ function UploadPanel({
         <>
           <p className="text-sm font-semibold text-gray-700">
             {fresh.length > 0 ? step + 2 : step + 1}. จัดลำดับและป้าย New
-            <span className="ml-1.5 text-xs font-normal text-gray-500">ลูกศรย้ายขึ้น/ลง · กด New เพื่อติดหรือเอาป้ายออก</span>
+            <span className="ml-1.5 text-xs font-normal text-gray-500">ลูกศรย้ายขึ้น/ลง · กด New เพื่อติดหรือเอาป้ายออก · รูปตา = ซ่อนจากหน้าเว็บ (แทนการลบ)</span>
           </p>
           <ul className="grid grid-cols-1 divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200">
             {docRows.map(({ row, r }, i) => {
               const num = row[shape.numCol] ?? "";
               const badge = shape.numCol >= 0 && hasBadge(num);
               const isFresh = fresh.some((f) => f.r === r);
+              const hidden = isRowHidden(row);
               return (
-                <li key={`${r}-${fileOf(row[shape.fileCol] ?? "")?.href ?? ""}`} className={`flex min-w-0 items-center gap-2 px-3 py-2 ${isFresh ? "bg-brand-50/60" : ""}`}>
+                <li key={`${r}-${fileOf(row[shape.fileCol] ?? "")?.href ?? ""}`} className={`flex min-w-0 items-center gap-2 px-3 py-2 ${isFresh ? "bg-brand-50/60" : hidden ? "bg-gray-50" : ""}`}>
                   <span className="w-8 shrink-0 text-right text-sm tabular-nums text-gray-500">
                     {shape.numCol >= 0 ? plainText(num).replace(/^\D+/, "") : `${i + 1}.`}
                   </span>
@@ -342,9 +343,24 @@ function UploadPanel({
                       New
                     </button>
                   )}
-                  <span className="min-w-0 flex-1 truncate text-sm text-gray-800">
+                  <span className={`min-w-0 flex-1 truncate text-sm ${hidden ? "text-gray-400 line-through" : "text-gray-800"}`}>
                     {plainText(row[shape.nameCol] ?? "") || "(ยังไม่มีชื่อ)"}
                   </span>
+                  {hidden && (
+                    <span className="shrink-0 rounded-full border border-dashed border-gray-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-gray-500">
+                      ซ่อนอยู่
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    title={hidden ? "เลิกซ่อน — แสดงบนหน้าเว็บอีกครั้ง" : "ซ่อนจากหน้าเว็บ (ผู้ดูแลระบบจะเห็นในรายการรอลบ)"}
+                    aria-pressed={hidden}
+                    onClick={() => api.toggleHide(r)}
+                    disabled={!!busy || saving}
+                    className={`shrink-0 rounded-md p-1 hover:bg-gray-100 disabled:opacity-25 ${hidden ? "text-amber-600" : "text-gray-500"}`}
+                  >
+                    {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
                   <button
                     type="button"
                     title="ย้ายขึ้น"

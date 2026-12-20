@@ -1,5 +1,6 @@
 "use client";
 
+import { useCanDelete } from "@/components/admin/AdminCaps";
 import { useState } from "react";
 import ThaiDatePicker from "@/components/admin/ThaiDatePicker";
 import { useRouter } from "next/navigation";
@@ -30,6 +31,7 @@ function readable(date: string): string {
 }
 
 export default function HolidaysManager({ items }: { items: HolidayRow[] }) {
+  const canDel = useCanDelete();
   const router = useRouter();
   const [date, setDate] = useState("");
   const [title, setTitle] = useState("");
@@ -175,14 +177,16 @@ export default function HolidaysManager({ items }: { items: HolidayRow[] }) {
                   >
                     {h.published ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                   </button>
-                  <button
-                    onClick={() => remove(h)}
-                    disabled={busy}
-                    title="ลบ"
-                    className="shrink-0 rounded-lg p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-500 disabled:opacity-50"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  {canDel && (
+                    <button
+                      onClick={() => remove(h)}
+                      disabled={busy}
+                      title="ลบ"
+                      className="shrink-0 rounded-lg p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-500 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
                 </motion.li>
               ))}
             </AnimatePresence>

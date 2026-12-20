@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireWrite } from "@/lib/apiAuth";
+import { denyDelete, requireWrite } from "@/lib/apiAuth";
 import { SECTION_AREA } from "@/lib/homeSectionAreas";
 import { db } from "@/lib/db";
 import { purgeEverySite } from "@/lib/mirrorPurge";
@@ -72,6 +72,8 @@ export async function DELETE(_request: Request, { params }: Params) {
 
   const auth = await requireWrite(SECTION_AREA[existing.section]);
   if (auth instanceof NextResponse) return auth;
+  const noDelete = denyDelete(auth.user);
+  if (noDelete) return noDelete;
 
   await db.homeItem.deleteMany({ where: { id } });
   // สมาชิกจะได้เห็นของใหม่ทันที ไม่ต้องรอสำเนาบนโฮสต์หมดอายุ

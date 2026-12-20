@@ -1,5 +1,6 @@
 "use client";
 
+import { useCanDelete } from "@/components/admin/AdminCaps";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -114,6 +115,7 @@ export default function PageEditor({
   categories = [],
   foldContent = false,
 }: Props) {
+  const canDel = useCanDelete();
   const folded = foldContent;
   const [showContent, setShowContent] = useState(false);
   const router = useRouter();
@@ -562,13 +564,15 @@ export default function PageEditor({
               <Undo2 className="h-4 w-4" /> ย้อนกลับก่อน AI จัด
             </button>
           )}
-          <button
-            onClick={remove}
-            disabled={busy}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-red-600 transition hover:bg-red-50"
-          >
-            <Trash2 className="h-4 w-4" /> ลบหน้านี้
-          </button>
+          {canDel && (
+            <button
+              onClick={remove}
+              disabled={busy}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-red-600 transition hover:bg-red-50"
+            >
+              <Trash2 className="h-4 w-4" /> ลบหน้านี้
+            </button>
+          )}
         </div>
       </Section>
 

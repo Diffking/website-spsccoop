@@ -90,6 +90,13 @@ export function cleanAreas(input: unknown): string[] {
 
 export type Actor = { role: "ADMIN" | "EDITOR"; areas: string[] };
 
+/**
+ * ลบของได้เฉพาะ ADMIN (ตอนนี้คือ 07337 คนเดียว) — เจ้าของเว็บสั่ง 20 ธ.ค. 2569
+ * คนอื่นเพิ่ม/แก้/ปิดการเผยแพร่ได้ตามสิทธิ์ แล้ว ADMIN เห็นในรายการ "รอลบ" ที่หน้าภาพรวมค่อยลบเอง
+ * ⚠️ ด่านจริงอยู่ที่ API (`denyDelete` ใน apiAuth.ts) — หน้าจอแค่ซ่อนปุ่ม
+ */
+export const canDelete = (user: Pick<Actor, "role">) => user.role === "ADMIN";
+
 /** ดูแลได้ทั้งเว็บไหม — ADMIN หรือคนที่ยังไม่ได้กำหนดพื้นที่รับผิดชอบ */
 export function hasFullAccess(user: Actor): boolean {
   return user.role === "ADMIN" || user.areas.length === 0;
