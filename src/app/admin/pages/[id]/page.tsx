@@ -10,6 +10,7 @@ import PageEditor from "@/components/admin/PageEditor";
 import DocUploadCard from "@/components/admin/DocUploadCard";
 import { pageFolder } from "@/lib/assetFolders";
 import { usedCategories } from "@/lib/pageGroups";
+import { docGroupOf, memberWhere } from "@/lib/docGroups";
 
 export default async function EditPagePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await currentUser();
@@ -31,15 +32,16 @@ export default async function EditPagePage({ params }: { params: Promise<{ id: s
     .findMany({ select: { slug: true, category: true } })
     .catch(() => []);
 
-  // หน้าเอกสารดาวน์โหลด — วางการ์ดอัปโหลดไว้บนสุด เห็นทันทีไม่ว่าเปิดแท็บไหนอยู่
-  // หน้ารวม "ดาวน์โหลดเอกสาร" ต้องมีด้วย — เจ้าหน้าที่ทำงานจากหน้านี้ (เคยแนบ PDF ลงหน้ารวมแทนหน้าประเภท 15 ธ.ค. 2569)
-  const isDocPage = page.slug.startsWith("downloads/") && page.body.includes("pdf-icon");
-  const isDocHub = page.slug === "downloads";
-  const docPages = isDocPage || isDocHub
+  // หน้าที่อัปไฟล์ผ่านการ์ดอัปโหลด (src/lib/docGroups.ts) — วางการ์ดไว้บนสุด เห็นทันทีไม่ว่าเปิดแท็บไหนอยู่
+  // หน้ารวมต้องมีด้วย — เจ้าหน้าที่ทำงานจากหน้านี้ (เคยแนบ PDF ลงหน้ารวมแทนหน้าประเภท 15 ธ.ค. 2569)
+  const docGroup = docGroupOf(page.slug);
+  const isDocPage = !!docGroup && !docGroup.isHub && page.body.includes("pdf-icon");
+  const isDocHub = !!docGroup && docGroup.isHub;
+  const docPages = docGroup && (isDocPage || isDocHub)
     ? filterPages(
         user,
         await db.page.findMany({
-          where: { slug: { startsWith: "downloads/" }, body: { contains: "pdf-icon" } },
+          where: memberWhere(docGroup.group),
           orderBy: { slug: "asc" },
           select: { id: true, slug: true, title: true, body: true, category: true, assetFolder: true },
         }),
@@ -59,7 +61,12 @@ export default async function EditPagePage({ params }: { params: Promise<{ id: s
 
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-5">
         {(isDocPage || isDocHub) && (
-          <DocUploadCard pages={docPages} initialId={isDocPage ? page.id : undefined} inEditor />
+          <DocUploadCard
+            title={docGroup?.group.title}
+            pages={docPages}
+            initialId={isDocPage ? page.id : undefined}
+            inEditor
+          />
         )}
         <PageEditor
           page={{
@@ -78,7 +85,8 @@ export default async function EditPagePage({ params }: { params: Promise<{ id: s
           aiReady={AI_READY}
           aiFormatDefault={aiFormatDefault}
           modeDefault={modeDefault}
-          foldContent={isDocPage || isDocHub}
+          // ไม่มีหน้าประเภทที่คนนี้แก้ได้ = ไม่มีการ์ด → ห้ามพับตัวแก้เนื้อหา ไม่งั้นแก้หน้านี้ไม่ได้เลย
+          foldContent={(isDocPage || isDocHub) && docPages.length > 0}
         />
       </main>
     </>

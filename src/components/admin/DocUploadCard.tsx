@@ -9,7 +9,8 @@ import { fileOf, hasBadge, nameFromFile, plainText, readShape, toggleBadge } fro
 import { hasFiles, useTableFiles } from "@/components/admin/TableFilesManager";
 
 /**
- * การ์ดอัปโหลดเอกสารดาวน์โหลด — เลือกประเภท (หน้าใต้ downloads/) → โยนไฟล์ PDF → ตรวจชื่อ → บันทึก
+ * การ์ดอัปโหลดเอกสาร — เลือกประเภท (หน้าประเภทของกลุ่มใน src/lib/docGroups.ts) → โยนไฟล์ PDF → ตรวจชื่อ → บันทึก
+ * · กลุ่มที่มีหน้าเดียว (รายการย่อแสดงสินทรัพย์) ไม่มีข้อเลือกประเภท
  *
  * เจ้าของเว็บขอ 15 ธ.ค. 2569 · ของเดิมต้องเข้าหน้าแก้ไข คลิกตาราง แล้วหาปุ่ม ดูแล้วไม่รู้ว่าต้องทำอะไร
  * ⚠️ ไม่มีที่เก็บใหม่ — แถวใหม่ต่อเข้าตารางเอกสารในเนื้อหาหน้าเดิม (ตัวอัป/AI ตั้งชื่อ ใช้ useTableFiles ตัวเดียวกับ EditUI)
@@ -38,10 +39,13 @@ function readPage(page: DocPage): Picked | null {
 const noop = () => () => {};
 
 export default function DocUploadCard({
+  title = "อัปโหลดเอกสารดาวน์โหลด",
   pages,
   initialId,
   inEditor = false,
 }: {
+  /** หัวการ์ด — ตามกลุ่มใน src/lib/docGroups.ts */
+  title?: string;
   pages: DocPage[];
   /** เปิดจากหน้าแก้ไขของหน้าไหน — เลือกประเภทนั้นไว้ให้เลย */
   initialId?: string;
@@ -56,10 +60,15 @@ export default function DocUploadCard({
   const [chosen, setChosen] = useState<Picked | null | undefined>(undefined);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ title: string; slug: string; added: number } | null>(null);
+  /** กลุ่มที่มีหน้าเดียว (รายการย่อแสดงสินทรัพย์) — ไม่มีให้เลือกประเภท เปิดแผงอัปไว้เลย */
+  const single = pages.length === 1;
+  /** เปลี่ยนเลขนี้ = เริ่มแผงอัปใหม่ (ใช้ตอนกดยกเลิกในกลุ่มหน้าเดียว ซึ่งไม่มีปุ่มเลือกประเภทให้กดกลับ) */
+  const [round, setRound] = useState(0);
   const initial = useMemo(() => {
-    const page = onClient && initialId ? pages.find((p) => p.id === initialId) : undefined;
+    const id = single ? pages[0].id : initialId;
+    const page = onClient && id ? pages.find((p) => p.id === id) : undefined;
     return page ? readPage(page) : null;
-  }, [onClient, initialId, pages]);
+  }, [onClient, initialId, pages, single]);
   const picked = chosen === undefined ? initial : chosen;
 
   if (pages.length === 0) return null;
@@ -76,11 +85,11 @@ export default function DocUploadCard({
     <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5 sm:p-5">
       <div className="flex items-center gap-2">
         <Upload className="h-5 w-5 text-brand-600" />
-        <h2 className="text-lg font-bold text-gray-800">อัปโหลดเอกสารดาวน์โหลด</h2>
+        <h2 className="text-lg font-bold text-gray-800">{title}</h2>
       </div>
 
-      <p className="mt-3 text-sm font-semibold text-gray-700">1. เลือกประเภทเอกสาร</p>
-      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {!single && <p className="mt-3 text-sm font-semibold text-gray-700">1. เลือกประเภทเอกสาร</p>}
+      <div className={`mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 ${single ? "hidden" : ""}`}>
         {pages.map((p) => {
           const on = picked?.page.id === p.id;
           return (
@@ -104,7 +113,7 @@ export default function DocUploadCard({
 
       {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
 
-      {done && !picked && (
+      {done && (!picked || single) && (
         <p className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-green-50 px-3 py-2.5 text-sm text-green-800">
           <CheckCircle2 className="h-4 w-4" />
           {done.added > 0 ? `เพิ่ม ${done.added} ไฟล์ลงหน้า “${done.title}” แล้ว` : `บันทึกหน้า “${done.title}” แล้ว`}
@@ -121,18 +130,20 @@ export default function DocUploadCard({
 
       {picked && (
         <UploadPanel
-          key={picked.page.id}
+          key={`${picked.page.id}-${round}`}
+          step={single ? 1 : 2}
           page={picked.page}
           blocks={picked.blocks}
           at={picked.at}
-          onCancel={() => setPicked(null)}
+          onCancel={() => (single ? setRound((n) => n + 1) : setPicked(null))}
           onSaved={(added) => {
             if (inEditor) {
               window.location.reload();
               return;
             }
             setDone({ title: picked.page.title, slug: picked.page.slug, added });
-            setPicked(null);
+            if (single) setRound((n) => n + 1);
+            else setPicked(null);
           }}
         />
       )}
@@ -141,12 +152,15 @@ export default function DocUploadCard({
 }
 
 function UploadPanel({
+  step,
   page,
   blocks,
   at,
   onCancel,
   onSaved,
 }: {
+  /** เลขข้อของ "ใส่ไฟล์" — 2 เมื่อมีข้อเลือกประเภทนำหน้า · 1 เมื่อกลุ่มมีหน้าเดียว */
+  step: number;
   page: DocPage;
   blocks: Block[];
   at: number;
@@ -201,7 +215,7 @@ function UploadPanel({
 
   return (
     <div className="mt-5 space-y-3">
-      <p className="text-sm font-semibold text-gray-700">2. ใส่ไฟล์ PDF ลงหน้า “{page.title}”</p>
+      <p className="text-sm font-semibold text-gray-700">{step}. ใส่ไฟล์ PDF ลงหน้า “{page.title}”</p>
       <label
         onDragOver={(e) => {
           if (!hasFiles(e)) return;
@@ -248,7 +262,7 @@ function UploadPanel({
 
       {fresh.length > 0 && (
         <>
-          <p className="text-sm font-semibold text-gray-700">3. ตรวจชื่อที่จะขึ้นบนเว็บ (คลิกพิมพ์แก้ได้)</p>
+          <p className="text-sm font-semibold text-gray-700">{step + 1}. ตรวจชื่อที่จะขึ้นบนเว็บ (คลิกพิมพ์แก้ได้)</p>
           <ul className="grid grid-cols-1 gap-2">
             {fresh.map(({ row, r }) => {
               const file = fileOf(row[shape.fileCol] ?? "");
@@ -299,7 +313,7 @@ function UploadPanel({
       {docRows.length > 0 && (
         <>
           <p className="text-sm font-semibold text-gray-700">
-            {fresh.length > 0 ? "4" : "3"}. จัดลำดับและป้าย New
+            {fresh.length > 0 ? step + 2 : step + 1}. จัดลำดับและป้าย New
             <span className="ml-1.5 text-xs font-normal text-gray-500">ลูกศรย้ายขึ้น/ลง · กด New เพื่อติดหรือเอาป้ายออก</span>
           </p>
           <ul className="grid grid-cols-1 divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200">
