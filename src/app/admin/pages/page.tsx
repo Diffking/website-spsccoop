@@ -5,8 +5,6 @@ import { currentUser } from "@/lib/auth";
 import { ADMIN_HOME, canAnyPage, filterPages, hasFullAccess } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import PagesManager from "@/components/admin/PagesManager";
-import DocUploadCard from "@/components/admin/DocUploadCard";
-import { pageFolder } from "@/lib/assetFolders";
 import { designedPageOf } from "@/lib/designedPages";
 
 export default async function AdminPagesPage() {
@@ -37,15 +35,6 @@ export default async function AdminPagesPage() {
   const pages = filterPages(user, all);
   const designed = pages.filter((p) => designedPageOf(p.slug));
 
-  // การ์ดอัปโหลดเอกสาร — หน้าใต้ downloads/ ที่มีตารางเอกสาร (ไอคอน PDF) และคนนี้แก้ได้
-  const docPages = filterPages(
-    user,
-    await db.page.findMany({
-      where: { slug: { startsWith: "downloads/" }, body: { contains: "pdf-icon" } },
-      orderBy: { slug: "asc" },
-      select: { id: true, slug: true, title: true, body: true, category: true, assetFolder: true },
-    }),
-  ).map((p) => ({ id: p.id, slug: p.slug, title: p.title, body: p.body, folder: p.assetFolder ?? pageFolder(p.slug) }));
   const normal = pages.filter((p) => !designedPageOf(p.slug));
 
   return (
@@ -60,8 +49,6 @@ export default async function AdminPagesPage() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-5">
-        <DocUploadCard pages={docPages} />
-
         <PagesManager
           pages={normal.map((p) => ({ ...p, updatedAt: p.updatedAt.toISOString() }))}
           canRenameCategory={hasFullAccess(user) || user.areas.includes("pages")}
