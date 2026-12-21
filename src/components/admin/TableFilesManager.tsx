@@ -181,19 +181,19 @@ export function useTableFiles(block: TableBlock, folder: string, onChange: (next
   }
 
   /** เปลี่ยนไฟล์ของแถวเดิม — AI อ่านวันที่ได้และต่างจากเดิม ก็เปลี่ยนวันที่ในชื่อให้ด้วย */
-  async function replaceFile(row: number, file: File) {
+  async function replaceFile(row: number, file: File): Promise<string | null> {
     setNotice("");
     if (!isPdf(file)) {
       setError("รับเฉพาะไฟล์ PDF");
-      return;
+      return null;
     }
-    if (busy) return;
+    if (busy) return null;
     setError("");
     const url = await uploadOne(file, `เปลี่ยนไฟล์แถวที่ ${row + 1}`);
     if (!url) {
       setBusy(null);
       setError(`อัป ${file.name} ไม่สำเร็จ`);
-      return;
+      return null;
     }
     const b = live.current.block;
     const shape = readShape(b.head, padded(b));
@@ -218,6 +218,7 @@ export function useTableFiles(block: TableBlock, folder: string, onChange: (next
         ? `เปลี่ยนไฟล์แถวที่ ${row + 1} แล้ว · AI เปลี่ยนวันที่ในชื่อตามเอกสารให้ ตรวจในกรอบฟ้า`
         : `เปลี่ยนไฟล์แถวที่ ${row + 1} แล้ว — กดบันทึกของหน้าด้วย`,
     );
+    return url;
   }
 
   const moveRow = (from: number, to: number) =>

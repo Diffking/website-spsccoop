@@ -1,19 +1,36 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Eye, EyeOff, FilePlus2, FileText, Loader2, Trash2, Upload } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FilePlus2,
+  FileText,
+  Loader2,
+  Pencil,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import RichText from "@/components/admin/RichText";
+import { useCanDelete } from "@/components/admin/AdminCaps";
 import { blocksToHtml, htmlToBlocks, type Block } from "@/lib/pageBlocks";
 import { fileOf, hasBadge, isRowHidden, nameFromFile, plainText, readShape, toggleBadge } from "@/lib/tableFiles";
 import { hasFiles, useTableFiles } from "@/components/admin/TableFilesManager";
 
 /**
- * การ์ดอัปโหลดเอกสาร — เลือกประเภท (หน้าประเภทของกลุ่มใน src/lib/docGroups.ts) → โยนไฟล์ PDF → ตรวจชื่อ → บันทึก
+ * การ์ดอัปโหลดเอกสาร — เลือกประเภท (หน้าประเภทของกลุ่มใน src/lib/docGroups.ts) → เพิ่ม/แก้/อัปเดตไฟล์ → บันทึก
  * · กลุ่มที่มีหน้าเดียว (รายการย่อแสดงสินทรัพย์) ไม่มีข้อเลือกประเภท
  *
  * เจ้าของเว็บขอ 15 ธ.ค. 2569 · ของเดิมต้องเข้าหน้าแก้ไข คลิกตาราง แล้วหาปุ่ม ดูแล้วไม่รู้ว่าต้องทำอะไร
- * ⚠️ ไม่มีที่เก็บใหม่ — แถวใหม่ต่อเข้าตารางเอกสารในเนื้อหาหน้าเดิม (ตัวอัป/AI ตั้งชื่อ ใช้ useTableFiles ตัวเดียวกับ EditUI)
+ * 21 ธ.ค. 2569: ทำได้ครบในการ์ดเดียว — เพิ่ม · แก้ชื่อ · เปลี่ยนไฟล์ · ซ่อน · ย้าย · ลบ (ลบเฉพาะผู้ดูแลระบบ)
+ * แต่ละแถวมีป้ายบอกว่าเปลี่ยนอะไรไป และมีแถบสรุปก่อนกดบันทึก
+ * ⚠️ ไม่มีที่เก็บใหม่ — แถวต่อเข้าตารางเอกสารในเนื้อหาหน้าเดิม (ตัวอัป/AI ตั้งชื่อ ใช้ useTableFiles ตัวเดียวกับ EditUI)
  */
 
 export type DocPage = { id: string; slug: string; title: string; body: string; folder: string };
@@ -38,6 +55,11 @@ function readPage(page: DocPage): Picked | null {
 
 const noop = () => () => {};
 
+type Done = { title: string; slug: string; summary: string };
+
+/** ข้อความ "บันทึกแล้ว" ที่ต้องรอดการโหลดหน้าใหม่ (หน้าแก้ไขโหลดใหม่หลังบันทึก) */
+const FLASH_KEY = "spsc-doc-saved";
+
 export default function DocUploadCard({
   title = "อัปโหลดเอกสารดาวน์โหลด",
   pages,
@@ -59,7 +81,7 @@ export default function DocUploadCard({
   const onClient = useSyncExternalStore(noop, () => true, () => false);
   const [chosen, setChosen] = useState<Picked | null | undefined>(undefined);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ title: string; slug: string; added: number } | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
   /** กลุ่มที่มีหน้าเดียว (รายการย่อแสดงสินทรัพย์) — ไม่มีให้เลือกประเภท เปิดแผงอัปไว้เลย */
   const single = pages.length === 1;
   /** เปลี่ยนเลขนี้ = เริ่มแผงอัปใหม่ (ใช้ตอนกดยกเลิกในกลุ่มหน้าเดียว ซึ่งไม่มีปุ่มเลือกประเภทให้กดกลับ) */
@@ -87,6 +109,9 @@ export default function DocUploadCard({
         <Upload className="h-5 w-5 text-brand-600" />
         <h2 className="text-lg font-bold text-gray-800">{title}</h2>
       </div>
+      <p className="mt-1 text-sm text-gray-500">เพิ่มไฟล์ใหม่ · แก้ชื่อ · เปลี่ยนเป็นไฟล์ฉบับใหม่ · ซ่อน · จัดลำดับ ได้ครบในการ์ดนี้</p>
+
+      {onClient && <SavedFlash />}
 
       {!single && <p className="mt-3 text-sm font-semibold text-gray-700">1. เลือกประเภทเอกสาร</p>}
       <div className={`mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 ${single ? "hidden" : ""}`}>
@@ -113,20 +138,7 @@ export default function DocUploadCard({
 
       {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
 
-      {done && (!picked || single) && (
-        <p className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-green-50 px-3 py-2.5 text-sm text-green-800">
-          <CheckCircle2 className="h-4 w-4" />
-          {done.added > 0 ? `เพิ่ม ${done.added} ไฟล์ลงหน้า “${done.title}” แล้ว` : `บันทึกหน้า “${done.title}” แล้ว`}
-          <a
-            href={`https://spsccoop.org/${done.slug}/`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 font-semibold underline"
-          >
-            เปิดดูหน้าเว็บ <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        </p>
-      )}
+      {done && (!picked || single) && <DoneNote done={done} />}
 
       {picked && (
         <UploadPanel
@@ -136,12 +148,14 @@ export default function DocUploadCard({
           blocks={picked.blocks}
           at={picked.at}
           onCancel={() => (single ? setRound((n) => n + 1) : setPicked(null))}
-          onSaved={(added) => {
+          onSaved={(summary) => {
+            const note: Done = { title: picked.page.title, slug: picked.page.slug, summary };
             if (inEditor) {
+              sessionStorage.setItem(FLASH_KEY, JSON.stringify(note));
               window.location.reload();
               return;
             }
-            setDone({ title: picked.page.title, slug: picked.page.slug, added });
+            setDone(note);
             if (single) setRound((n) => n + 1);
             else setPicked(null);
           }}
@@ -151,6 +165,57 @@ export default function DocUploadCard({
   );
 }
 
+function DoneNote({ done }: { done: Done }) {
+  return (
+    <div className="mt-4 rounded-xl bg-green-50 px-3 py-2.5 text-sm text-green-800 ring-1 ring-green-200">
+      <p className="flex flex-wrap items-center gap-2 font-semibold">
+        <CheckCircle2 className="h-4 w-4" />
+        บันทึกหน้า “{done.title}” แล้ว — {done.summary}
+      </p>
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-green-700">
+        หน้าเว็บ spsccoop.org อัปเดตทันที · www.spsccoop.com ตามมาเองภายใน 2 นาที
+        <a
+          href={`https://spsccoop.org/${done.slug}/`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 font-semibold underline"
+        >
+          เปิดดูหน้าเว็บ <ExternalLink className="h-3.5 w-3.5" />
+        </a>
+      </p>
+    </div>
+  );
+}
+
+/** ข้อความบันทึกแล้วหลังหน้าแก้ไขโหลดใหม่ — ขึ้นบนเบราว์เซอร์เท่านั้น (อ่าน sessionStorage) */
+function SavedFlash() {
+  const [done] = useState<Done | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(FLASH_KEY);
+      return raw ? (JSON.parse(raw) as Done) : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    sessionStorage.removeItem(FLASH_KEY);
+  }, []);
+  return done ? <DoneNote done={done} /> : null;
+}
+
+/** ตัวระบุแถว — ไฟล์ของแถว (แถวไม่มีไฟล์ใช้ชื่อแทน) ไม่ใช้ตำแหน่ง เพราะย้ายลำดับได้ */
+function rowKey(row: string[], nameCol: number, fileCol: number): string {
+  return fileOf(row[fileCol] ?? "")?.href ?? `name:${plainText(row[nameCol] ?? "")}`;
+}
+
+type Status = { label: string; tone: "new" | "edit" | "hide" };
+
+const TONE: Record<Status["tone"], string> = {
+  new: "bg-green-100 text-green-800 ring-green-300",
+  edit: "bg-sky-100 text-sky-800 ring-sky-300",
+  hide: "bg-gray-100 text-gray-600 ring-gray-300",
+};
+
 function UploadPanel({
   step,
   page,
@@ -159,40 +224,90 @@ function UploadPanel({
   onCancel,
   onSaved,
 }: {
-  /** เลขข้อของ "ใส่ไฟล์" — 2 เมื่อมีข้อเลือกประเภทนำหน้า · 1 เมื่อกลุ่มมีหน้าเดียว */
+  /** เลขข้อของ "เพิ่มไฟล์ใหม่" — 2 เมื่อมีข้อเลือกประเภทนำหน้า · 1 เมื่อกลุ่มมีหน้าเดียว */
   step: number;
   page: DocPage;
   blocks: Block[];
   at: number;
   onCancel: () => void;
-  onSaved: (added: number) => void;
+  onSaved: (summary: string) => void;
 }) {
   const router = useRouter();
+  const canDel = useCanDelete();
   const original = blocks[at] as TableBlock;
   const [table, setTable] = useState<TableBlock>(original);
   const [over, setOver] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  /** ไฟล์ใหม่ → ไฟล์เดิมของแถว (แถวที่กด "เปลี่ยนไฟล์") ใช้บอกว่าแถวนี้คือแถวเดิมที่อัปเดตไฟล์ ไม่ใช่แถวใหม่ */
+  const [replaced, setReplaced] = useState<Record<string, string>>({});
   const api = useTableFiles(table, page.folder, (next) => setTable(next as TableBlock));
   const { busy } = api;
+  const locked = !!busy || saving;
 
   const shape = readShape(table.head, table.rows);
-  /*
-   * แถวใหม่ = แถวที่ไฟล์ไม่มีในตารางเดิม — ไม่เดาจากตำแหน่ง เพราะเรียงลำดับเองได้แล้ว
-   * (ส่วน "จัดลำดับและป้าย New") แถวใหม่จึงอาจไม่ได้อยู่บนสุด/ท้ายสุดอีกต่อไป
-   */
-  const oldFiles = new Set(original.rows.map((row) => fileOf(row[shape.fileCol] ?? "")?.href).filter(Boolean));
-  const fresh = table.rows
-    .map((row, r) => ({ row, r }))
-    .filter(({ row }) => {
-      const href = fileOf(row[shape.fileCol] ?? "")?.href;
-      return !!href && !oldFiles.has(href);
-    });
-  const added = fresh.length;
+  const keyOf = (row: string[]) => rowKey(row, shape.nameCol, shape.fileCol);
+  const isDoc = (row: string[]) => !!plainText(row[shape.nameCol] ?? "") || !!fileOf(row[shape.fileCol] ?? "");
+
+  const origRows = original.rows.filter(isDoc);
+  const origByKey = new Map(origRows.map((row) => [keyOf(row), row]));
+  const docRows = table.rows.map((row, r) => ({ row, r })).filter(({ row }) => isDoc(row));
+
+  /** เทียบแต่ละแถวกับของเดิม — ได้ป้ายสถานะ + ตัวนับไว้ทำแถบสรุป */
+  const counts = { added: 0, renamed: 0, refiled: 0, hidden: 0, shown: 0, badge: 0, removed: 0, moved: false };
+  const view = docRows.map(({ row, r }) => {
+    const key = keyOf(row);
+    const origKey = replaced[key] ?? key;
+    const orig = origByKey.get(origKey);
+    const status: Status[] = [];
+    if (!orig) {
+      counts.added += 1;
+      status.push({ label: "ใหม่", tone: "new" });
+    } else {
+      if (replaced[key]) {
+        counts.refiled += 1;
+        status.push({ label: "เปลี่ยนไฟล์แล้ว", tone: "edit" });
+      }
+      if (plainText(row[shape.nameCol] ?? "") !== plainText(orig[shape.nameCol] ?? "")) {
+        counts.renamed += 1;
+        status.push({ label: "แก้ชื่อแล้ว", tone: "edit" });
+      }
+      const wasHidden = isRowHidden(orig);
+      if (isRowHidden(row) && !wasHidden) counts.hidden += 1;
+      if (!isRowHidden(row) && wasHidden) {
+        counts.shown += 1;
+        status.push({ label: "แสดงอีกครั้ง", tone: "edit" });
+      }
+      if (shape.numCol >= 0 && hasBadge(row[shape.numCol] ?? "") !== hasBadge(orig[shape.numCol] ?? "")) counts.badge += 1;
+    }
+    if (isRowHidden(row)) status.push({ label: "ซ่อนอยู่", tone: "hide" });
+    return { row, r, origKey, isNew: !orig, status };
+  });
+  const present = new Set(view.map((v) => v.origKey));
+  counts.removed = origRows.filter((row) => !present.has(keyOf(row))).length;
+  const keptOrder = view.filter((v) => !v.isNew).map((v) => v.origKey);
+  counts.moved = keptOrder.join("\n") !== origRows.map(keyOf).filter((k) => present.has(k)).join("\n");
+
+  const parts = [
+    counts.added && `เพิ่ม ${counts.added} ไฟล์`,
+    counts.renamed && `แก้ชื่อ ${counts.renamed} รายการ`,
+    counts.refiled && `เปลี่ยนไฟล์ ${counts.refiled} รายการ`,
+    counts.hidden && `ซ่อน ${counts.hidden} รายการ`,
+    counts.shown && `แสดงอีกครั้ง ${counts.shown} รายการ`,
+    counts.badge && `ปรับป้าย New ${counts.badge} รายการ`,
+    counts.removed && `ลบ ${counts.removed} รายการ`,
+    counts.moved && "จัดลำดับใหม่",
+  ].filter(Boolean) as string[];
   const changed = JSON.stringify(table.rows) !== JSON.stringify(original.rows);
-  const docRows = table.rows
-    .map((row, r) => ({ row, r }))
-    .filter(({ row }) => plainText(row[shape.nameCol] ?? "") || fileOf(row[shape.fileCol] ?? ""));
+  const summary = parts.length ? parts.join(" · ") : changed ? "ปรับรายละเอียดในตาราง" : "";
+  const nameless = view.filter((v) => fileOf(v.row[shape.fileCol] ?? "") && !plainText(v.row[shape.nameCol] ?? "")).length;
+
+  async function replace(r: number, file: File) {
+    const oldKey = keyOf(table.rows[r]);
+    const url = await api.replaceFile(r, file);
+    if (!url) return;
+    setReplaced((m) => ({ ...m, [url]: m[oldKey] ?? oldKey }));
+  }
 
   async function save() {
     setSaving(true);
@@ -206,16 +321,17 @@ function UploadPanel({
     setSaving(false);
     if (!res?.ok) {
       const json = (await res?.json().catch(() => null)) as { error?: string } | null;
-      setSaveError(json?.error ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
+      setSaveError(json?.error ?? "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง — ที่แก้ไว้ยังอยู่ ไม่หาย");
       return;
     }
     router.refresh();
-    onSaved(added);
+    onSaved(summary || "ไม่มีอะไรเปลี่ยน");
   }
 
   return (
     <div className="mt-5 space-y-3">
-      <p className="text-sm font-semibold text-gray-700">{step}. ใส่ไฟล์ PDF ลงหน้า “{page.title}”</p>
+      {/* ---------- เพิ่มไฟล์ใหม่ ---------- */}
+      <p className="text-sm font-semibold text-gray-700">{step}. เพิ่มไฟล์ใหม่ลงหน้า “{page.title}”</p>
       <label
         onDragOver={(e) => {
           if (!hasFiles(e)) return;
@@ -232,19 +348,15 @@ function UploadPanel({
           if (!hasFiles(e) || busy) return;
           void api.addFiles(Array.from(e.dataTransfer.files));
         }}
-        className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-8 text-center transition ${
+        className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-6 text-center transition ${
           over ? "border-brand-500 bg-brand-50" : "border-gray-300 bg-gray-50 hover:border-brand-400"
-        } ${busy || saving ? "pointer-events-none opacity-70" : ""}`}
+        } ${locked ? "pointer-events-none opacity-70" : ""}`}
       >
-        {busy ? (
-          <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
-        ) : (
-          <FilePlus2 className="h-8 w-8 text-brand-600" />
-        )}
-        <span className="text-base font-semibold text-gray-700">
-          {busy ?? "ลากไฟล์ PDF มาวางที่นี่ หรือกดเพื่อเลือกไฟล์"}
+        {busy ? <Loader2 className="h-8 w-8 animate-spin text-brand-600" /> : <FilePlus2 className="h-8 w-8 text-brand-600" />}
+        <span className="text-base font-semibold text-gray-700">{busy ?? "ลากไฟล์ PDF มาวางที่นี่ หรือกดเพื่อเลือกไฟล์"}</span>
+        <span className="text-xs text-gray-500">
+          เลือกหลายไฟล์พร้อมกันได้ · ระบบตั้งชื่อรายการให้ ตรวจแล้วแก้ได้ในรายการข้างล่าง
         </span>
-        <span className="text-xs text-gray-500">เลือกหลายไฟล์พร้อมกันได้ · ระบบตั้งชื่อรายการให้ ตรวจแล้วแก้ได้</span>
         <input
           type="file"
           accept=".pdf,application/pdf"
@@ -259,132 +371,185 @@ function UploadPanel({
       </label>
 
       {api.error && <p className="text-sm text-red-700">{api.error}</p>}
+      {api.notice && <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800">{api.notice}</p>}
 
-      {fresh.length > 0 && (
+      {/* ---------- เอกสารในหน้านี้: แก้ · อัปเดตไฟล์ · ซ่อน · ย้าย · ลบ ---------- */}
+      {view.length > 0 && (
         <>
-          <p className="text-sm font-semibold text-gray-700">{step + 1}. ตรวจชื่อที่จะขึ้นบนเว็บ (คลิกพิมพ์แก้ได้)</p>
+          <div>
+            <p className="text-sm font-semibold text-gray-700">{step + 1}. เอกสารในหน้านี้ ({view.length} รายการ)</p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-gray-500">
+              <Pencil className="h-3 w-3" /> กดที่ชื่อเพื่อพิมพ์แก้ · ปุ่มใต้ชื่อ: เปลี่ยนไฟล์ · ซ่อน/แสดง · ย้ายขึ้นลง
+              {canDel ? " · ลบ" : " · (ลบได้เฉพาะผู้ดูแลระบบ — ให้กดซ่อนแทน)"}
+            </p>
+          </div>
           <ul className="grid grid-cols-1 gap-2">
-            {fresh.map(({ row, r }) => {
-              const file = fileOf(row[shape.fileCol] ?? "");
-              return (
-                <li key={r} className="flex min-w-0 items-start gap-3 rounded-xl border border-gray-200 p-3">
-                  <div className="min-w-0 flex-1">
-                    <RichText
-                      as="div"
-                      singleLine
-                      value={row[shape.nameCol] ?? ""}
-                      onChange={(html) => api.setCell(r, shape.nameCol, html)}
-                      placeholder="ชื่อรายการ"
-                      className="rounded-md bg-brand-50 px-2 py-1 text-[15px] text-gray-800 outline-none ring-1 ring-brand-300 focus:ring-2 focus:ring-brand-500"
-                    />
-                    {file && (
-                      <a
-                        href={file.href}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-1.5 inline-flex max-w-full items-center gap-1 text-xs text-gray-500 hover:text-brand-700"
-                      >
-                        <FileText className="h-3.5 w-3.5 shrink-0 text-purple-600" />
-                        <span className="truncate">{nameFromFile(file.name)}.pdf</span>
-                        <ExternalLink className="h-3 w-3 shrink-0" />
-                      </a>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    title="เอาไฟล์นี้ออก"
-                    disabled={!!busy || saving}
-                    onClick={() => api.removeRow(r)}
-                    className="rounded-md p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-
-      {/*
-        จัดลำดับและป้าย New — เจ้าของเว็บขอ 17 ธ.ค. 2569 (ป้ายค้างที่แถว 2 หลังเพิ่มแถวใหม่ขึ้นบนสุด)
-        ป้ายเป็นข้อความในช่องเลขลำดับ ย้ายแถวแล้วป้ายติดไปกับแถว · บันทึกด้วยปุ่มเดียวกับตอนอัปไฟล์
-      */}
-      {docRows.length > 0 && (
-        <>
-          <p className="text-sm font-semibold text-gray-700">
-            {fresh.length > 0 ? step + 2 : step + 1}. จัดลำดับและป้าย New
-            <span className="ml-1.5 text-xs font-normal text-gray-500">ลูกศรย้ายขึ้น/ลง · กด New เพื่อติดหรือเอาป้ายออก · รูปตา = ซ่อนจากหน้าเว็บ (แทนการลบ)</span>
-          </p>
-          <ul className="grid grid-cols-1 divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200">
-            {docRows.map(({ row, r }, i) => {
+            {view.map(({ row, r, isNew, status }, i) => {
               const num = row[shape.numCol] ?? "";
               const badge = shape.numCol >= 0 && hasBadge(num);
-              const isFresh = fresh.some((f) => f.r === r);
               const hidden = isRowHidden(row);
+              const file = fileOf(row[shape.fileCol] ?? "");
+              const guess = api.guessed.has(plainText(row[shape.nameCol] ?? ""));
+              const edited = status.some((s) => s.tone === "edit");
               return (
-                <li key={`${r}-${fileOf(row[shape.fileCol] ?? "")?.href ?? ""}`} className={`flex min-w-0 items-center gap-2 px-3 py-2 ${isFresh ? "bg-brand-50/60" : hidden ? "bg-gray-50" : ""}`}>
-                  <span className="w-8 shrink-0 text-right text-sm tabular-nums text-gray-500">
-                    {shape.numCol >= 0 ? plainText(num).replace(/^\D+/, "") : `${i + 1}.`}
-                  </span>
-                  {shape.numCol >= 0 && (
-                    <button
-                      type="button"
-                      onClick={() => api.setCell(r, shape.numCol, toggleBadge(num))}
-                      disabled={!!busy || saving}
-                      aria-pressed={badge}
-                      title={badge ? "เอาป้าย New ออก" : "ติดป้าย New"}
-                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold transition disabled:opacity-40 ${
-                        badge
-                          ? "bg-pink-100 text-pink-700 ring-1 ring-pink-300"
-                          : "border border-dashed border-gray-300 text-gray-400 hover:border-pink-300 hover:text-pink-600"
-                      }`}
-                    >
-                      New
-                    </button>
-                  )}
-                  <span className={`min-w-0 flex-1 truncate text-sm ${hidden ? "text-gray-400 line-through" : "text-gray-800"}`}>
-                    {plainText(row[shape.nameCol] ?? "") || "(ยังไม่มีชื่อ)"}
-                  </span>
-                  {hidden && (
-                    <span className="shrink-0 rounded-full border border-dashed border-gray-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-gray-500">
-                      ซ่อนอยู่
+                <li
+                  key={`${r}-${file?.href ?? ""}`}
+                  className={`min-w-0 rounded-xl border p-3 transition ${
+                    isNew
+                      ? "border-green-300 bg-green-50/60"
+                      : edited
+                        ? "border-sky-300 bg-sky-50/50"
+                        : hidden
+                          ? "border-dashed border-gray-300 bg-gray-50"
+                          : "border-gray-200 bg-white"
+                  }`}
+                >
+                  <div className="flex min-w-0 items-start gap-2">
+                    <span className="mt-1 w-7 shrink-0 text-right text-sm tabular-nums text-gray-500">
+                      {shape.numCol >= 0 ? plainText(num).replace(/^\D+/, "") : `${i + 1}.`}
                     </span>
-                  )}
-                  <button
-                    type="button"
-                    title={hidden ? "เลิกซ่อน — แสดงบนหน้าเว็บอีกครั้ง" : "ซ่อนจากหน้าเว็บ (ผู้ดูแลระบบจะเห็นในรายการรอลบ)"}
-                    aria-pressed={hidden}
-                    onClick={() => api.toggleHide(r)}
-                    disabled={!!busy || saving}
-                    className={`shrink-0 rounded-md p-1 hover:bg-gray-100 disabled:opacity-25 ${hidden ? "text-amber-600" : "text-gray-500"}`}
-                  >
-                    {hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                  <button
-                    type="button"
-                    title="ย้ายขึ้น"
-                    onClick={() => api.moveRow(r, docRows[i - 1].r)}
-                    disabled={i === 0 || !!busy || saving}
-                    className="shrink-0 rounded-md p-1 text-gray-500 hover:bg-gray-100 disabled:opacity-25"
-                  >
-                    <ChevronUp className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    title="ย้ายลง"
-                    onClick={() => api.moveRow(r, docRows[i + 1].r)}
-                    disabled={i === docRows.length - 1 || !!busy || saving}
-                    className="shrink-0 rounded-md p-1 text-gray-500 hover:bg-gray-100 disabled:opacity-25"
-                  >
-                    <ChevronDown className="h-4 w-4" />
-                  </button>
+                    <div className="min-w-0 flex-1">
+                      <RichText
+                        as="div"
+                        singleLine
+                        value={row[shape.nameCol] ?? ""}
+                        onChange={(html) => api.setCell(r, shape.nameCol, html)}
+                        placeholder="พิมพ์ชื่อรายการ"
+                        className={`rounded-md px-2 py-1 text-[15px] outline-none ring-1 transition focus:ring-2 focus:ring-brand-500 ${
+                          hidden ? "text-gray-400 line-through" : "text-gray-800"
+                        } ${isNew || guess ? "bg-brand-50 ring-brand-300" : "ring-transparent hover:bg-gray-50 hover:ring-gray-300"}`}
+                      />
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        {status.map((s) => (
+                          <span key={s.label} className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${TONE[s.tone]}`}>
+                            {s.label}
+                          </span>
+                        ))}
+                        {file ? (
+                          <a
+                            href={file.href}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs text-gray-500 hover:text-brand-700"
+                          >
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-purple-600" />
+                            <span className="truncate">{nameFromFile(file.name)}.pdf</span>
+                            <ExternalLink className="h-3 w-3 shrink-0" />
+                          </a>
+                        ) : (
+                          <span className="text-xs text-amber-700">ยังไม่มีไฟล์ — กด “ใส่ไฟล์”</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-9">
+                    {shape.numCol >= 0 && (
+                      <button
+                        type="button"
+                        onClick={() => api.setCell(r, shape.numCol, toggleBadge(num))}
+                        disabled={locked}
+                        aria-pressed={badge}
+                        title={badge ? "เอาป้าย New ออก" : "ติดป้าย New"}
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold transition disabled:opacity-40 ${
+                          badge
+                            ? "bg-pink-100 text-pink-700 ring-1 ring-pink-300"
+                            : "border border-dashed border-gray-300 text-gray-400 hover:border-pink-300 hover:text-pink-600"
+                        }`}
+                      >
+                        New
+                      </button>
+                    )}
+                    <label
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50 ${
+                        locked ? "pointer-events-none opacity-40" : ""
+                      }`}
+                      title="อัปไฟล์ PDF ฉบับใหม่แทนไฟล์เดิมของรายการนี้"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> {file ? "เปลี่ยนไฟล์" : "ใส่ไฟล์"}
+                      <input
+                        type="file"
+                        accept=".pdf,application/pdf"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          if (f) void replace(r, f);
+                        }}
+                      />
+                    </label>
+                    {!isNew && (
+                      <button
+                        type="button"
+                        onClick={() => api.toggleHide(r)}
+                        disabled={locked}
+                        aria-pressed={hidden}
+                        title={hidden ? "แสดงบนหน้าเว็บอีกครั้ง" : "ซ่อนจากหน้าเว็บ (ผู้ดูแลระบบจะเห็นในรายการรอลบ)"}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ring-1 disabled:opacity-40 ${
+                          hidden ? "bg-amber-50 text-amber-700 ring-amber-300" : "bg-white text-gray-600 ring-gray-200 hover:bg-gray-50"
+                        }`}
+                      >
+                        {hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                        {hidden ? "แสดง" : "ซ่อน"}
+                      </button>
+                    )}
+                    <span className="inline-flex overflow-hidden rounded-lg ring-1 ring-gray-200">
+                      <button
+                        type="button"
+                        title="ย้ายขึ้น"
+                        aria-label="ย้ายขึ้น"
+                        onClick={() => api.moveRow(r, view[i - 1].r)}
+                        disabled={i === 0 || locked}
+                        className="bg-white px-1.5 py-1 text-gray-600 hover:bg-gray-50 disabled:opacity-25"
+                      >
+                        <ChevronUp className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        title="ย้ายลง"
+                        aria-label="ย้ายลง"
+                        onClick={() => api.moveRow(r, view[i + 1].r)}
+                        disabled={i === view.length - 1 || locked}
+                        className="border-l border-gray-200 bg-white px-1.5 py-1 text-gray-600 hover:bg-gray-50 disabled:opacity-25"
+                      >
+                        <ChevronDown className="h-4 w-4" />
+                      </button>
+                    </span>
+                    {/* แถวที่เพิ่งอัป (ยังไม่บันทึก) เอาออกได้ทุกคน · แถวเดิมลบได้เฉพาะผู้ดูแลระบบ */}
+                    {(isNew || canDel) && (
+                      <button
+                        type="button"
+                        onClick={() => api.removeRow(r)}
+                        disabled={locked}
+                        title={isNew ? "เอาไฟล์ที่เพิ่งเพิ่มออก" : "ลบรายการนี้ออกจากหน้า"}
+                        className="ml-auto inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> {isNew ? "เอาออก" : "ลบ"}
+                      </button>
+                    )}
+                  </div>
                 </li>
               );
             })}
           </ul>
         </>
       )}
+
+      {/* ---------- สรุปก่อนบันทึก ---------- */}
+      <div
+        className={`rounded-xl px-3 py-2.5 text-sm ${
+          changed ? "bg-amber-50 text-amber-900 ring-1 ring-amber-200" : "bg-gray-50 text-gray-500"
+        }`}
+      >
+        {changed ? (
+          <>
+            <span className="font-semibold">ยังไม่ได้บันทึก:</span> {summary}
+            {nameless > 0 && <span className="block text-red-700">มี {nameless} รายการที่ยังไม่มีชื่อ — พิมพ์ชื่อก่อนบันทึก</span>}
+          </>
+        ) : (
+          "ยังไม่มีอะไรเปลี่ยน — เพิ่มไฟล์ แก้ชื่อ หรือกดปุ่มที่รายการก่อน แล้วค่อยบันทึก"
+        )}
+      </div>
 
       {saveError && <p className="text-sm text-red-700">{saveError}</p>}
 
@@ -392,21 +557,21 @@ function UploadPanel({
         <button
           type="button"
           onClick={() => {
-            if (!changed || confirm("ยกเลิก? ที่เปลี่ยนไว้จะไม่ขึ้นเว็บ")) onCancel();
+            if (!changed || confirm("ยกเลิกที่แก้ทั้งหมด? สิ่งที่เปลี่ยนไว้จะไม่ขึ้นเว็บ")) onCancel();
           }}
-          disabled={!!busy || saving}
+          disabled={locked}
           className="rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 disabled:opacity-40"
         >
-          ยกเลิก
+          {changed ? "ยกเลิกที่แก้" : "ปิด"}
         </button>
         <button
           type="button"
           onClick={save}
-          disabled={!changed || !!busy || saving || fresh.some(({ row }) => !plainText(row[shape.nameCol] ?? ""))}
+          disabled={!changed || locked || nameless > 0}
           className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-40"
         >
           {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-          บันทึกขึ้นเว็บ{added > 0 ? ` (เพิ่ม ${added} ไฟล์)` : ""}
+          บันทึกขึ้นเว็บ
         </button>
       </div>
     </div>
